@@ -2,33 +2,46 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>VHax 下载站</title>
-
-    <!-- 加快链接访问速度：预连接 + DNS 预解析 -->
-    <link rel="preconnect" href="https://www.now61.cn" crossorigin>
-    <link rel="dns-prefetch" href="https://www.now61.cn">
-    <meta http-equiv="x-dns-prefetch-control" content="on">
-
+    <meta name="description" content="VHax 下载站 - 我的世界精简版适配端与Xposed模块下载">
+    <meta name="keywords" content="VHax, 我的世界, Xposed模块, LSPatch, 精简版, 适配端">
+    <meta name="author" content="代理ZFT1145">
+    <link rel="icon" href="logo.png" type="image/png">
+    <script>
+        const SITE_CONFIG = {
+            moduleUrl: 'https://plum.now61.cn/f/5rXfp/VHax_1.0.15.apk',
+            lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
+            lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
+            highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
+            highPatchedUrl: 'https://plum.now61.cn/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
+            backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
+            backupPatchedUrl: 'https://plum.now61.cn/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk',
+            latestVersion: 'V1.0.15'
+        };
+    </script>
+    <link rel="preconnect" href="https://plum.now61.cn" crossorigin>
+    <link rel="dns-prefetch" href="https://plum.now61.cn">
     <style>
         :root {
             --bg-deep: #010711;
-            --bg-mid: #031426;
             --bg-card: rgba(10, 28, 50, 0.45);
-            --bg-card-hover: rgba(16, 46, 82, 0.6);
+            --bg-card-hover: rgba(16, 46, 82, 0.65);
             --stroke: rgba(60, 150, 255, 0.3);
-            --stroke-bright: rgba(100, 190, 255, 0.85);
+            --stroke-blue: #55aaff;
+            --stroke-green: #3ddc84;
             --text-primary: #eef6ff;
             --text-secondary: #94bcdb;
             --text-dim: #5e86a8;
             --accent: #2f8fff;
             --accent-bright: #55aaff;
-            --accent-glow: rgba(47, 143, 255, 0.55);
             --cyan: #2cd4ff;
-            --radius: 20px;
-            --radius-sm: 14px;
-            --font-sans: 'Inter', 'SF Pro Display', -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-            --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+            --green: #3ddc84;
+            --green-bright: #5aff9e;
+            --radius: 18px;
+            --radius-sm: 12px;
+            --font-sans: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+            --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', 'Courier New', monospace;
             --mouse-x: 50vw;
             --mouse-y: 50vh;
         }
@@ -37,8 +50,9 @@
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
         }
-
         html,
         body {
             height: 100%;
@@ -46,7 +60,7 @@
         }
 
         body {
-            background: var(--bg-deep);
+            background: #010711;
             font-family: var(--font-sans);
             display: flex;
             align-items: center;
@@ -55,452 +69,329 @@
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
             padding: 16px;
+            touch-action: manipulation;
         }
 
-        /* 全局光效层 */
-        .global-cursor-glow {
+        a,
+        button {
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
+            -webkit-focus-ring-color: transparent;
+        }
+        a:focus,
+        button:focus {
+            outline: none;
+            box-shadow: none;
+        }
+
+        .global-glow {
             position: fixed;
             inset: 0;
-            z-index: 15;
+            z-index: 35; /* 提升至高于下载覆盖层，确保二级界面可见 */
             pointer-events: none;
             background: radial-gradient(circle at var(--mouse-x) var(--mouse-y),
-                    rgba(80, 170, 255, 0.28) 0%,
-                    rgba(47, 143, 255, 0.1) 12%,
-                    transparent 28%);
+                    rgba(80, 170, 255, 0.25) 0%,
+                    rgba(47, 143, 255, 0.08) 12%,
+                    transparent 18%);
             mix-blend-mode: screen;
+            transition: opacity 0.3s ease;
+            will-change: background;
+        }
+        .global-glow.hidden {
+            opacity: 0;
+            pointer-events: none;
         }
 
-        /* 局部描边亮起（根据鼠标位置动态添加对应边类） */
-        .option-card.glow-top {
-            border-top-color: var(--stroke-bright) !important;
-            box-shadow: inset 0 6px 14px -6px rgba(100, 190, 255, 0.85) !important;
-        }
-        .option-card.glow-bottom {
-            border-bottom-color: var(--stroke-bright) !important;
-            box-shadow: inset 0 -6px 14px -6px rgba(100, 190, 255, 0.85) !important;
-        }
-        .option-card.glow-left {
-            border-left-color: var(--stroke-bright) !important;
-            box-shadow: inset 6px 0 14px -6px rgba(100, 190, 255, 0.85) !important;
-        }
-        .option-card.glow-right {
-            border-right-color: var(--stroke-bright) !important;
-            box-shadow: inset -6px 0 14px -6px rgba(100, 190, 255, 0.85) !important;
-        }
-
-        /* 背景光效层 */
-        .bg-effects {
+        .bg-image {
             position: fixed;
             inset: 0;
             z-index: 0;
+            background-image: url('bg.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            filter: blur(4px) brightness(0.8) saturate(1.0);
+            background-color: #010711;
+        }
+
+        .bg-effects {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
             pointer-events: none;
             overflow: hidden;
         }
         .bg-glow {
             position: absolute;
             border-radius: 50%;
-            filter: blur(120px);
-            animation: floatGlow 18s ease-in-out infinite alternate;
-            will-change: transform, opacity;
+            filter: blur(60px);
         }
         .bg-glow.g1 {
-            width: 55vw;
-            height: 55vw;
-            background: radial-gradient(circle, rgba(30, 110, 230, 0.5), transparent 65%);
-            top: -15%;
-            left: -10%;
+            width: 40vw;
+            height: 40vw;
+            background: radial-gradient(circle, rgba(30, 110, 230, 0.3), transparent 65%);
+            top: -10%;
+            left: -5%;
         }
         .bg-glow.g2 {
-            width: 45vw;
-            height: 45vw;
-            background: radial-gradient(circle, rgba(0, 190, 255, 0.35), transparent 65%);
-            bottom: -12%;
-            right: -8%;
-            animation-delay: -6s;
+            width: 30vw;
+            height: 30vw;
+            background: radial-gradient(circle, rgba(0, 190, 255, 0.18), transparent 65%);
+            bottom: -10%;
+            right: -5%;
         }
         .bg-glow.g3 {
-            width: 35vw;
-            height: 35vw;
-            background: radial-gradient(circle, rgba(100, 210, 255, 0.25), transparent 65%);
-            top: 35%;
-            left: 60%;
-            animation-delay: -3s;
-        }
-        @keyframes floatGlow {
-            0% { transform: translate(0, 0) scale(1); opacity: 0.8; }
-            50% { transform: translate(60px, -40px) scale(1.2); opacity: 1; }
-            100% { transform: translate(-40px, 50px) scale(0.95); opacity: 0.85; }
-        }
-        .light-beam {
-            position: absolute;
-            top: -30%;
-            left: -20%;
-            width: 40%;
-            height: 160%;
-            background: linear-gradient(105deg, transparent 0%, rgba(47, 143, 255, 0.08) 20%, rgba(44, 212, 255, 0.12) 40%, transparent 60%);
-            transform: rotate(20deg);
-            animation: beamMove 9s infinite linear;
-            filter: blur(20px);
-            mix-blend-mode: screen;
-        }
-        @keyframes beamMove {
-            0% { left: -30%; opacity: 0.5; }
-            50% { left: 110%; opacity: 0.15; }
-            100% { left: -30%; opacity: 0.5; }
+            width: 20vw;
+            height: 20vw;
+            background: radial-gradient(circle, rgba(100, 210, 255, 0.08), transparent 65%);
+            top: 30%;
+            left: 55%;
         }
 
-        /* 网格叠加 */
         .grid-overlay {
             position: fixed;
             inset: 0;
-            z-index: 1;
+            z-index: 2;
             pointer-events: none;
             background-image:
-                linear-gradient(rgba(64, 156, 255, 0.06) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(64, 156, 255, 0.06) 1px, transparent 1px);
+                linear-gradient(rgba(64, 156, 255, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(64, 156, 255, 0.04) 1px, transparent 1px);
             background-size: 44px 44px;
         }
 
-        /* 粒子Canvas */
         .bg-canvas {
             position: fixed;
             inset: 0;
-            z-index: 12;
+            z-index: 3;
             pointer-events: none;
-            opacity: 0.7;
+            opacity: 0.5;
         }
 
-        /* 主面板 */
         .panel {
             position: relative;
             z-index: 10;
             width: 100%;
-            max-width: 660px;
-            background: rgba(8, 24, 44, 0.35);
+            max-width: 680px;
+            background: rgba(8, 24, 44, 0.45);
             border: 1px solid var(--stroke);
             border-radius: var(--radius);
-            backdrop-filter: blur(35px) saturate(1.5);
-            -webkit-backdrop-filter: blur(35px) saturate(1.5);
+            backdrop-filter: blur(25px) saturate(1.3);
+            -webkit-backdrop-filter: blur(25px) saturate(1.3);
             box-shadow:
-                0 0 0 1px rgba(47, 143, 255, 0.1) inset,
-                0 30px 80px rgba(0, 0, 0, 0.55),
-                0 0 140px rgba(47, 143, 255, 0.2);
-            padding: 28px 32px 24px;
+                0 0 0 1px rgba(47, 143, 255, 0.08) inset,
+                0 25px 70px rgba(0, 0, 0, 0.5),
+                0 0 120px rgba(47, 143, 255, 0.15);
+            padding: 20px 24px 16px;
             display: flex;
             flex-direction: column;
-            gap: 16px;
-            animation: panelIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+            gap: 10px;
+            animation: panelIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            transition: opacity 0.3s ease;
+        }
+        .panel.inactive {
+            pointer-events: none;
+            opacity: 0.3;
         }
         @keyframes panelIn {
-            0% { opacity: 0; transform: translateY(25px) scale(0.96); filter: blur(10px); }
-            100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
-        }
-        .panel:hover {
-            border-color: var(--stroke-bright);
-            box-shadow:
-                0 0 0 1px rgba(47, 143, 255, 0.14) inset,
-                0 36px 90px rgba(0, 0, 0, 0.6),
-                0 0 180px rgba(47, 143, 255, 0.28);
+            0% { opacity: 0; transform: translateY(20px); }
+            100% { opacity: 1; transform: translateY(0); }
         }
 
-        /* 检测结果区域 */
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .panel { background: rgba(8, 24, 44, 0.88); }
+            .option-card { background: rgba(10, 28, 50, 0.75); }
+            .download-panel { background: rgba(8, 24, 44, 0.95); }
+            .download-item { background: rgba(10, 28, 50, 0.85); }
+            .panel-topbar, .group-divider, .panel-footer, .detect-result {
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+            }
+        }
+
         .detect-result {
             display: none;
-            padding: 14px 16px;
-            border-radius: 12px;
-            border: 1px solid var(--stroke);
-            background: rgba(10, 28, 50, 0.4);
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(47, 143, 255, 0.3);
+            background: rgba(8, 24, 44, 0.8);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
-            margin-bottom: 4px;
-            font-size: 13px;
-            line-height: 1.5;
+            font-size: 11px;
+            line-height: 1.4;
             color: var(--text-secondary);
-            transition: all 0.3s ease;
+            margin-bottom: 2px;
         }
-        .detect-result.show {
-            display: block;
-            animation: fadeIn 0.5s ease forwards;
-        }
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(-5px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .detect-result .detect-title {
-            color: var(--text-primary);
-            font-weight: 600;
-            margin-bottom: 6px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .detect-result .detect-title .icon {
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: var(--accent-glow);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 10px;
-        }
-        .detect-result .detect-desc {
-            color: var(--text-secondary);
-        }
-        .detect-result .detect-desc .highlight {
-            color: var(--accent-bright);
-            font-weight: 600;
-        }
-        .detect-result .detect-link {
-            display: inline-block;
-            margin-top: 8px;
-            padding: 6px 14px;
-            border-radius: 100px;
-            background: rgba(47, 143, 255, 0.15);
-            border: 1px solid rgba(47, 143, 255, 0.35);
-            color: var(--accent-bright);
-            text-decoration: none;
-            font-weight: 500;
-            transition: background 0.3s ease, border-color 0.3s ease;
-        }
-        .detect-result .detect-link:hover {
-            background: rgba(47, 143, 255, 0.28);
-            border-color: var(--accent-bright);
-            color: #fff;
-        }
-        .detect-result.apple-warning {
-            border-color: rgba(255, 160, 80, 0.4);
-            background: rgba(40, 20, 10, 0.4);
-            color: #ffb880;
-        }
-        .detect-result.apple-warning .detect-title {
-            color: #ffb880;
-        }
-        .detect-result.apple-warning .detect-desc {
-            color: #ffc999;
-        }
+        .detect-result.show { display: block; }
+        .detect-result.apple-warning,
+        .detect-result.mac-warning,
+        .detect-result.windows-warning { border-color: rgba(255, 160, 80, 0.5); color: #ffb880; }
+        .detect-result.low-version-warning { border-color: rgba(255, 200, 80, 0.5); color: #ffd699; }
+        .detect-result.other-warning { border-color: rgba(255, 200, 80, 0.4); color: #ffcc88; }
 
-        /* 顶栏 */
         .panel-topbar {
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding-bottom: 12px;
+            gap: 8px;
+            padding-bottom: 6px;
             border-bottom: 1px solid rgba(64, 156, 255, 0.2);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
         }
         .dot {
-            width: 10px;
-            height: 10px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
             background: var(--accent);
-            box-shadow: 0 0 14px var(--accent-glow);
-            animation: pulseDot 2s ease-in-out infinite;
+            box-shadow: 0 0 8px rgba(47, 143, 255, 0.5);
         }
-        .dot:nth-child(2) {
-            background: var(--cyan);
-            box-shadow: 0 0 14px rgba(44, 212, 255, 0.5);
-            animation-delay: 0.3s;
-        }
-        .dot:nth-child(3) {
-            background: #6ea8ff;
-            box-shadow: 0 0 14px rgba(110, 168, 255, 0.4);
-            animation-delay: 0.6s;
-        }
-        @keyframes pulseDot {
-            0%, 100% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(1.4); opacity: 0.5; }
-        }
+        .dot:nth-child(2) { background: var(--cyan); }
+        .dot:nth-child(3) { background: #6ea8ff; }
         .topbar-text {
             margin-left: auto;
-            font-family: var(--font-mono);
-            font-size: 12px;
-            letter-spacing: 1.5px;
+            font-size: 10px;
             color: var(--text-dim);
-            font-weight: 500;
+            letter-spacing: 1px;
         }
 
-        /* 头部 */
         .panel-header {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 2px;
+            cursor: pointer;
+            user-select: none;
         }
         .panel-title {
-            font-size: 30px;
+            font-size: 20px;
             font-weight: 700;
             color: var(--text-primary);
-            letter-spacing: -0.5px;
-            line-height: 1.2;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
         }
         .panel-title .title-accent {
-            background: linear-gradient(135deg, #55aaff 0%, #2cd4ff 50%, #6ea8ff 100%);
+            background: linear-gradient(135deg, #55aaff, #2cd4ff);
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
-            color: transparent;
         }
         .panel-subtitle {
-            font-size: 13px;
+            font-size: 10px;
             color: var(--text-secondary);
-            font-weight: 400;
-            letter-spacing: 0.3px;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
         .panel-subtitle .divider-line {
-            width: 28px;
+            width: 18px;
             height: 1px;
             background: linear-gradient(90deg, var(--accent), transparent);
         }
 
-        /* 配置区 */
         .config-section {
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 7px;
         }
         .group-divider {
             display: flex;
             align-items: center;
-            gap: 12px;
-            margin: 4px 0 2px;
-            padding: 0 4px;
+            gap: 8px;
+            margin: 2px 0;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
         }
-        .group-divider .line {
-            flex: 1;
-            height: 1px;
-            background: linear-gradient(90deg, transparent, rgba(64, 156, 255, 0.35), transparent);
-        }
-        .group-divider .label {
-            font-size: 10px;
-            letter-spacing: 2px;
-            color: var(--text-dim);
-            font-weight: 500;
-            text-transform: uppercase;
-            white-space: nowrap;
-        }
+        .group-divider .line { flex: 1; height: 1px; background: rgba(64, 156, 255, 0.2); }
+        .group-divider .label { font-size: 10px; letter-spacing: 1px; color: var(--text-secondary); white-space: nowrap; }
+        .group-divider .hint { font-size: 9px; color: var(--text-dim); white-space: nowrap; }
 
-        /* 选项卡片 - 确保可点击，不被遮挡 */
         .option-card {
             display: flex;
             align-items: center;
-            gap: 14px;
-            padding: 11px 14px;
+            gap: 12px;
+            padding: 10px 14px;
             background: var(--bg-card);
-            border: 1px solid rgba(64, 156, 255, 0.22);
+            border: 2px solid rgba(64, 156, 255, 0.3);
             border-radius: var(--radius-sm);
             cursor: pointer;
-            transition: border-color 0.3s ease, background 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
             position: relative;
-            overflow: hidden;
             text-decoration: none;
+            backdrop-filter: blur(18px) saturate(1.1);
+            -webkit-backdrop-filter: blur(18px) saturate(1.1);
+            outline: none;
             -webkit-tap-highlight-color: transparent;
-            user-select: none;
+            touch-action: manipulation;
             -webkit-user-select: none;
-            backdrop-filter: blur(18px) saturate(1.2);
-            -webkit-backdrop-filter: blur(18px) saturate(1.2);
-            z-index: 2;
+            user-select: none;
         }
+        .option-card.recommended {
+            border-color: var(--stroke-green) !important;
+            box-shadow: 0 0 0 1px rgba(61, 220, 132, 0.4) inset, 0 0 18px rgba(61, 220, 132, 0.2);
+        }
+        .option-card.hover-effect,
         .option-card:hover {
-            border-color: var(--stroke-bright);
-            background: var(--bg-card-hover);
-            transform: translateY(-2px);
-            box-shadow:
-                0 6px 20px rgba(0, 0, 0, 0.35),
-                0 0 28px rgba(47, 143, 255, 0.18);
+            border-color: var(--stroke-blue) !important;
+            box-shadow: 0 0 0 1px rgba(85, 170, 255, 0.5) inset, 0 0 25px rgba(85, 170, 255, 0.4), 0 5px 20px rgba(0, 0, 0, 0.3);
         }
-        .option-card:active {
-            transform: translateY(-1px) scale(0.99);
-            transition-duration: 0.1s;
+        .option-card.recommended.hover-effect,
+        .option-card.recommended:hover {
+            border-color: var(--green-bright) !important;
+            box-shadow: 0 0 0 2px rgba(90, 255, 158, 0.6) inset, 0 0 35px rgba(61, 220, 132, 0.5), 0 5px 20px rgba(0, 0, 0, 0.3);
         }
+        .option-card.pressed { transform: scale(0.97); }
+        .option-card.pressed:not(.recommended) {
+            border-color: var(--stroke-blue) !important;
+            box-shadow: 0 0 30px rgba(85, 170, 255, 0.7), 0 0 60px rgba(85, 170, 255, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.6) inset !important;
+        }
+        .option-card.recommended.pressed {
+            border-color: var(--green-bright) !important;
+            box-shadow: 0 0 30px rgba(61, 220, 132, 0.7), 0 0 60px rgba(61, 220, 132, 0.4), 0 0 0 2px rgba(255, 255, 255, 0.6) inset !important;
+        }
+
+        .corner-badge {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            font-size: 7px;
+            font-weight: 700;
+            color: #052010;
+            background: var(--green);
+            padding: 2px 7px;
+            border-radius: 100px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            box-shadow: 0 0 10px rgba(61, 220, 132, 0.5);
+        }
+        .option-card.recommended .corner-badge { opacity: 1; }
 
         .option-index {
             flex-shrink: 0;
-            width: 34px;
-            height: 34px;
-            border-radius: 9px;
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
             background: rgba(47, 143, 255, 0.12);
             border: 1px solid rgba(47, 143, 255, 0.3);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: var(--font-mono);
-            font-size: 13px;
+            font-size: 10px;
             font-weight: 600;
             color: var(--accent-bright);
-            transition: all 0.3s ease;
-            position: relative;
-            z-index: 2;
         }
-        .option-card:hover .option-index {
-            background: rgba(47, 143, 255, 0.25);
-            border-color: var(--accent-bright);
-            box-shadow: 0 0 14px rgba(47, 143, 255, 0.4);
-            color: #fff;
-        }
-        .option-info {
-            flex: 1;
-            min-width: 0;
-            position: relative;
-            z-index: 2;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .option-name {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--text-primary);
-            letter-spacing: 0.2px;
-            transition: color 0.3s ease;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-wrap: wrap;
-        }
-        .option-card:hover .option-name {
-            color: #ffffff;
-        }
-        .option-desc {
-            font-size: 11px;
-            color: var(--text-secondary);
-            line-height: 1.35;
-            letter-spacing: 0.2px;
-            display: flex;
-            align-items: center;
-            gap: 5px;
-            flex-wrap: wrap;
-        }
-        .option-card:hover .option-desc {
-            color: #b0d0ec;
-        }
+        .option-info { flex: 1; min-width: 0; }
+        .option-name { font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .option-desc { font-size: 9px; color: var(--text-secondary); margin-top: 1px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
         .option-desc .tag {
-            display: inline-block;
-            font-size: 9px;
-            font-weight: 500;
-            padding: 2px 7px;
+            font-size: 7px;
+            padding: 2px 5px;
             border-radius: 100px;
             background: rgba(47, 143, 255, 0.12);
             border: 1px solid rgba(47, 143, 255, 0.28);
             color: var(--accent-bright);
-            letter-spacing: 0.3px;
-            transition: all 0.3s ease;
-        }
-        .option-card:hover .option-desc .tag {
-            background: rgba(47, 143, 255, 0.22);
-            border-color: rgba(47, 143, 255, 0.5);
-            color: #c8e2ff;
+            white-space: nowrap;
         }
         .option-arrow {
-            flex-shrink: 0;
-            width: 28px;
-            height: 28px;
+            width: 22px;
+            height: 22px;
             border-radius: 50%;
             background: rgba(47, 143, 255, 0.08);
             border: 1px solid rgba(47, 143, 255, 0.22);
@@ -508,471 +399,807 @@
             align-items: center;
             justify-content: center;
             color: var(--accent-bright);
-            transition: all 0.3s ease;
-            position: relative;
-            z-index: 2;
+            flex-shrink: 0;
         }
-        .option-arrow svg {
-            width: 14px;
-            height: 14px;
-            transition: transform 0.3s ease;
-        }
-        .option-card:hover .option-arrow {
-            background: rgba(47, 143, 255, 0.22);
-            border-color: var(--accent-bright);
-            color: #fff;
-            box-shadow: 0 0 12px rgba(47, 143, 255, 0.35);
-            transform: translateX(3px);
-        }
-        .option-card:hover .option-arrow svg {
-            transform: translateX(2px);
-        }
+        .option-arrow svg { width: 12px; height: 12px; }
 
-        /* 页脚 */
         .panel-footer {
-            padding-top: 10px;
+            padding-top: 6px;
             border-top: 1px solid rgba(64, 156, 255, 0.18);
             display: flex;
-            align-items: center;
             justify-content: flex-end;
-            font-size: 11px;
-            letter-spacing: 0.5px;
+            font-size: 9px;
             color: var(--text-dim);
-            flex-wrap: wrap;
-            gap: 8px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
         }
-        .footer-right {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .version-text {
-            color: #8ab8d8;
-            letter-spacing: 0.6px;
-            font-weight: 500;
-            white-space: nowrap;
-            font-size: 12px;
-        }
+        .version-text { color: #8ab8d8; font-weight: 500; }
         .version-number {
             color: #b8d9ff;
             font-weight: 700;
             background: rgba(47, 143, 255, 0.15);
-            padding: 2px 10px;
+            padding: 2px 7px;
             border-radius: 100px;
             border: 1px solid rgba(47, 143, 255, 0.3);
             font-family: var(--font-mono);
-            font-size: 12px;
         }
 
-        /* 响应式 */
-        @media (max-height: 700px) {
-            .panel { padding: 14px 16px 12px; gap: 10px; }
-            .panel-title { font-size: 24px; }
-            .option-card { padding: 8px 10px; gap: 10px; }
-            .option-index { width: 28px; height: 28px; font-size: 10px; border-radius: 7px; }
-            .option-name { font-size: 12px; }
-            .option-desc { font-size: 10px; }
-            .option-arrow { width: 24px; height: 24px; }
-            .group-divider { margin: 2px 0 0; }
-            .footer-right { gap: 4px; }
-            .version-text { font-size: 10px; }
-            .detect-result { padding: 10px 12px; font-size: 12px; }
+        .download-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: none;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(18px) saturate(1.1);
+            -webkit-backdrop-filter: blur(18px) saturate(1.1);
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            pointer-events: auto;
         }
+        .download-overlay.active { display: flex; }
+        .download-panel {
+            width: 100%;
+            max-width: 520px;
+            background: rgba(8, 24, 44, 0.9);
+            border: 1px solid var(--stroke-blue);
+            border-radius: var(--radius);
+            padding: 22px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px; /* 二级卡片间距 */
+            animation: panelSlideUp 0.3s ease forwards;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            pointer-events: auto;
+        }
+        @keyframes panelSlideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .download-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .download-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+        .back-btn {
+            background: rgba(47, 143, 255, 0.1);
+            border: 1px solid rgba(47, 143, 255, 0.3);
+            color: var(--accent-bright);
+            padding: 5px 12px;
+            border-radius: 100px;
+            cursor: pointer;
+            font-size: 11px;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            transition: all 0.2s ease;
+            pointer-events: auto;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .back-btn:active { transform: scale(0.95); }
+
+        .download-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 14px 16px;
+            background: rgba(10, 28, 50, 0.7);
+            border-radius: 12px;
+            border: 2px solid rgba(64, 156, 255, 0.3);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+            backdrop-filter: blur(30px) saturate(1.2);
+            -webkit-backdrop-filter: blur(30px) saturate(1.2);
+            pointer-events: auto;
+        }
+        .download-item:hover {
+            border-color: var(--stroke-blue);
+            box-shadow: 0 0 0 1px rgba(85, 170, 255, 0.4) inset, 0 0 20px rgba(85, 170, 255, 0.3), 0 4px 15px rgba(0, 0, 0, 0.3);
+            transform: translateY(-1px);
+        }
+        .download-item:active {
+            transform: scale(0.98);
+            border-color: var(--stroke-blue);
+            box-shadow: 0 0 25px rgba(85, 170, 255, 0.6), 0 0 0 2px rgba(255, 255, 255, 0.6) inset;
+        }
+        .download-item.hover-effect {
+            border-color: var(--stroke-blue) !important;
+            box-shadow: 0 0 0 1px rgba(85, 170, 255, 0.5) inset, 0 0 20px rgba(85, 170, 255, 0.4), 0 5px 20px rgba(0, 0, 0, 0.3);
+        }
+        .download-item-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+        .download-item-desc { font-size: 10px; color: var(--text-secondary); margin-top: 3px; }
+        .download-btn {
+            background: rgba(47, 143, 255, 0.2);
+            border: 1px solid rgba(47, 143, 255, 0.4);
+            color: var(--accent-bright);
+            padding: 7px 16px;
+            border-radius: 100px;
+            text-decoration: none;
+            font-size: 11px;
+            font-weight: 500;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            pointer-events: auto;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .download-btn:hover {
+            background: rgba(47, 143, 255, 0.35);
+            border-color: var(--accent-bright);
+            color: #fff;
+            box-shadow: 0 0 12px rgba(47, 143, 255, 0.4);
+        }
+        .download-btn:active {
+            transform: scale(0.95);
+            box-shadow: 0 0 15px rgba(47, 143, 255, 0.7);
+        }
+
+        .footer-credit-wrapper {
+            position: fixed;
+            bottom: 0;
+            right: 0;
+            z-index: 100;
+            background: rgba(10, 28, 50, 0.6);
+            border-top-left-radius: 14px;
+            padding: 8px 16px;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-left: 1px solid rgba(47, 143, 255, 0.25);
+            border-top: 1px solid rgba(47, 143, 255, 0.25);
+            pointer-events: auto;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .footer-credit {
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            color: rgba(170, 210, 255, 0.7);
+            text-shadow: 0 0 8px rgba(47, 143, 255, 0.3);
+            user-select: none;
+            font-family: var(--font-sans);
+            pointer-events: none;
+        }
+
+        .easter-egg {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            display: none;
+            background: rgba(0, 0, 0, 0.8);
+            align-items: center;
+            justify-content: center;
+            animation: eggFadeIn 0.3s ease forwards;
+        }
+        .easter-egg.active { display: flex; }
+        .easter-egg-content {
+            font-size: 24px;
+            color: #ffd700;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+            font-family: var(--font-sans);
+            animation: eggBounce 0.8s ease infinite alternate;
+        }
+        @keyframes eggFadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes eggBounce { from { transform: scale(1); } to { transform: scale(1.2); } }
+
         @media (max-width: 560px) {
-            .panel { padding: 12px 10px 10px; border-radius: 16px; gap: 8px; }
-            .panel-title { font-size: 22px; }
-            .option-card { padding: 6px 8px; gap: 8px; border-radius: 10px; }
-            .option-index { width: 26px; height: 26px; font-size: 9px; border-radius: 6px; }
-            .option-name { font-size: 12px; }
-            .option-desc { font-size: 9px; }
-            .option-arrow { width: 22px; height: 22px; }
-            .topbar-text { font-size: 10px; }
-            .version-text { font-size: 9px; }
-            .group-divider .label { font-size: 8px; letter-spacing: 1px; }
-            .detect-result { padding: 8px 10px; font-size: 11px; }
-            .detect-result .detect-link { font-size: 10px; padding: 4px 10px; }
+            body { padding: 10px; }
+            .panel { padding: 14px 12px 12px; gap: 8px; border-radius: 14px; }
+            .option-card { padding: 7px 9px; gap: 8px; border-radius: 10px; }
+            .option-index { width: 24px; height: 24px; font-size: 9px; border-radius: 6px; }
+            .option-name { font-size: 11px; }
+            .option-desc { font-size: 8px; }
+            .option-arrow { width: 20px; height: 20px; }
+            .option-arrow svg { width: 10px; height: 10px; }
+            .download-panel { padding: 16px 14px; border-radius: 14px; gap: 8px; }
+            .download-item { padding: 10px 12px; gap: 10px; border-radius: 10px; }
+            .panel-title { font-size: 17px; }
+            .corner-badge { font-size: 6px; padding: 1px 6px; top: 4px; right: 4px; }
+        }
+
+        @media (orientation: landscape) and (max-height: 500px) {
+            body { overflow-y: auto; align-items: flex-start; padding: 10px 16px; }
+            .panel { padding: 12px 16px; gap: 6px; border-radius: 12px; max-width: 520px; }
+            .option-card { padding: 5px 10px; gap: 6px; border-radius: 8px; }
+            .panel-title { font-size: 15px; }
+            .option-name { font-size: 10px; }
+            .option-desc { font-size: 8px; }
+            .option-index { width: 22px; height: 22px; font-size: 8px; }
+            .group-divider { margin: 1px 0; }
+            .panel-footer { padding-top: 4px; font-size: 8px; }
+            .footer-credit-wrapper { display: none; }
+            .download-panel { max-width: 400px; padding: 12px 16px; gap: 8px; }
+            .download-item { padding: 8px 10px; }
         }
     </style>
 </head>
 <body>
 
-    <!-- 全局光效层 -->
-    <div class="global-cursor-glow" id="globalCursorGlow"></div>
-
-    <!-- 背景光效 -->
+    <div class="global-glow" id="globalGlow"></div>
+    <div class="bg-image"></div>
     <div class="bg-effects">
         <div class="bg-glow g1"></div>
         <div class="bg-glow g2"></div>
         <div class="bg-glow g3"></div>
-        <div class="light-beam"></div>
     </div>
     <div class="grid-overlay"></div>
     <canvas class="bg-canvas" id="particleCanvas"></canvas>
 
-    <!-- 主面板 -->
     <main class="panel" id="mainPanel">
         <div class="panel-topbar">
-            <span class="dot"></span>
-            <span class="dot"></span>
-            <span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
             <span class="topbar-text">VHax 下载站</span>
         </div>
 
-        <!-- 检测结果区域（默认隐藏，检测到设备后显示） -->
-        <div id="detectResult" class="detect-result" style="display:none;">
-            <!-- 内容由 JavaScript 动态填充 -->
-        </div>
-
-        <header class="panel-header">
-            <h1 class="panel-title">
-                VHax
-                <span class="title-accent">下载站</span>
-            </h1>
-            <p class="panel-subtitle">
-                <span class="divider-line"></span>
-                选择对应版本 · 点击立即跳转下载
-            </p>
+        <header class="panel-header" id="panelHeader">
+            <h1 class="panel-title">VHax <span class="title-accent">下载站</span></h1>
+            <p class="panel-subtitle"><span class="divider-line"></span> 选择对应版本 · 点击进入下载界面</p>
         </header>
 
-        <section class="config-section" aria-label="下载配置区">
-            <!-- 选项 1：直接硬编码 href -->
-            <a class="option-card" href="https://www.now61.cn/s/OBEqio" target="_blank" rel="noopener noreferrer"
-               aria-label="VHax模块下载链接">
+        <div id="detectResult" class="detect-result"></div>
+
+        <section class="config-section">
+            <a class="option-card" href="javascript:void(0);" data-type="module" role="button" aria-label="下载VHax模块">
                 <span class="option-index">01</span>
                 <span class="option-info">
                     <span class="option-name">VHax模块下载</span>
-                    <span class="option-desc">
-                        核心功能模块 · 下载即用
-                        <span class="tag">模块</span>
-                    </span>
+                    <span class="option-desc">核心功能模块 · 下载即用 <span class="tag">模块</span></span>
                 </span>
-                <span class="option-arrow" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7 17L17 7M17 7H8M17 7V16"/>
-                    </svg>
-                </span>
+                <span class="option-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M17 7H8M17 7V16"/></svg></span>
             </a>
 
             <div class="group-divider">
                 <span class="line"></span>
                 <span class="label">适配端下载</span>
+                <span class="hint">（仅需要下载一个适配端与框架）</span>
                 <span class="line"></span>
             </div>
 
-            <!-- 选项 2 -->
-            <a class="option-card" href="https://www.now61.cn/s/xEyasj" target="_blank" rel="noopener noreferrer"
-               aria-label="VHax适配端下载 - 安卓低版本9到14">
+            <a class="option-card" id="card-low" href="javascript:void(0);" data-type="low" role="button" aria-label="下载低版本适配端">
                 <span class="option-index">02</span>
                 <span class="option-info">
                     <span class="option-name">VHax适配端 · 低版本</span>
-                    <span class="option-desc">
-                        安卓 9 ~ 14 系统适用
-                        <span class="tag">安卓 9–14</span>
-                    </span>
+                    <span class="option-desc">安卓 9 ~ 14 系统适用 <span class="tag">安卓 9–14</span></span>
                 </span>
-                <span class="option-arrow" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7 17L17 7M17 7H8M17 7V16"/>
-                    </svg>
-                </span>
+                <span class="corner-badge">请下载用这个版本</span>
+                <span class="option-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M17 7H8M17 7V16"/></svg></span>
             </a>
 
-            <!-- 选项 3 -->
-            <a class="option-card" href="https://www.now61.cn/s/6V7NtR" target="_blank" rel="noopener noreferrer"
-               aria-label="VHax适配端下载 - 安卓高版本15及以上">
+            <a class="option-card" id="card-high" href="javascript:void(0);" data-type="high" role="button" aria-label="下载高版本适配端">
                 <span class="option-index">03</span>
                 <span class="option-info">
                     <span class="option-name">VHax适配端 · 高版本</span>
-                    <span class="option-desc">
-                        安卓 15 及以上系统适用
-                        <span class="tag">安卓 15+</span>
-                    </span>
+                    <span class="option-desc">安卓 15 及以上系统适用 <span class="tag">安卓 15+</span></span>
                 </span>
-                <span class="option-arrow" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7 17L17 7M17 7H8M17 7V16"/>
-                    </svg>
-                </span>
+                <span class="corner-badge">请下载用这个版本</span>
+                <span class="option-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M17 7H8M17 7V16"/></svg></span>
             </a>
 
-            <!-- 选项 4 -->
-            <a class="option-card" href="https://www.now61.cn/s/419Aug" target="_blank" rel="noopener noreferrer"
-               aria-label="VHax适配端下载 - 安卓高版本备用12及以上">
+            <a class="option-card" id="card-backup" href="javascript:void(0);" data-type="backup" role="button" aria-label="下载备用通道适配端">
                 <span class="option-index">04</span>
                 <span class="option-info">
                     <span class="option-name">VHax适配端 · 备用通道</span>
-                    <span class="option-desc">
-                        安卓 12 及以上备用方案
-                        <span class="tag">安卓 12+</span>
-                    </span>
+                    <span class="option-desc">高版本备用框架 <span class="tag">安卓 12+</span></span>
                 </span>
-                <span class="option-arrow" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7 17L17 7M17 7H8M17 7V16"/>
-                    </svg>
-                </span>
+                <span class="corner-badge">请下载用这个版本</span>
+                <span class="option-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M17 7H8M17 7V16"/></svg></span>
             </a>
         </section>
 
         <footer class="panel-footer">
-            <div class="footer-right">
-                <span class="version-text">
-                    VHax最新版本为 <span class="version-number">V1.0.14</span>
-                </span>
-            </div>
+            <span class="version-text">VHax最新版本为 <span class="version-number" id="versionDisplay">V1.0.15</span></span>
         </footer>
     </main>
 
+    <div class="download-overlay" id="downloadOverlay">
+        <div class="download-panel" id="downloadPanel" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
+            <div class="download-header">
+                <span class="download-title" id="downloadTitle">下载界面</span>
+                <button class="back-btn" id="backBtn" type="button">← 返回</button>
+            </div>
+            <div id="downloadItems"></div>
+        </div>
+    </div>
+
+    <div class="footer-credit-wrapper" id="creditArea">
+        <div class="footer-credit">by 代理ZFT1145</div>
+    </div>
+
+    <div class="easter-egg" id="easterEgg">
+        <div class="easter-egg-content">Dev左良玉:后面更!</div>
+    </div>
+
     <script>
-        // ========== 全局光斑 + 局部描边 ==========
-        (function globalGlowAndOutline() {
-            const glow = document.getElementById('globalCursorGlow');
-            const cards = document.querySelectorAll('.option-card');
-            if (!glow) return;
+        (function() {
+            'use strict';
 
-            let mouseX = window.innerWidth / 2;
-            let mouseY = window.innerHeight / 2;
-            const edgeThreshold = 55;
+            // ---------- 基础 DOM 引用 ----------
+            var versionDisplay = document.getElementById('versionDisplay');
+            var mainPanel = document.getElementById('mainPanel');
+            var downloadOverlay = document.getElementById('downloadOverlay');
+            var downloadTitle = document.getElementById('downloadTitle');
+            var downloadItemsEl = document.getElementById('downloadItems');
+            var backBtn = document.getElementById('backBtn');
+            var globalGlow = document.getElementById('globalGlow');
+            var creditArea = document.getElementById('creditArea');
+            var easterEgg = document.getElementById('easterEgg');
+            var detectResultEl = document.getElementById('detectResult');
+            var cardLow = document.getElementById('card-low');
+            var cardHigh = document.getElementById('card-high');
+            var particleCanvas = document.getElementById('particleCanvas');
 
-            function updateGlowPosition(x, y) {
-                mouseX = x;
-                mouseY = y;
-                const root = document.documentElement;
-                root.style.setProperty('--mouse-x', x + 'px');
-                root.style.setProperty('--mouse-y', y + 'px');
+            versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-                cards.forEach(card => {
-                    const rect = card.getBoundingClientRect();
+            // ---------- 下载数据 ----------
+            var downloadData = {
+                low: {
+                    title: '低版本适配端 + 框架',
+                    items: [
+                        { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
+                        { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
+                    ]
+                },
+                high: {
+                    title: '高版本适配端 + 框架',
+                    items: [
+                        { name: 'LSPatch 0.8 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
+                        { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.8', url: SITE_CONFIG.highPatchedUrl }
+                    ]
+                },
+                backup: {
+                    title: '高版本备用框架 + 适配端',
+                    items: [
+                        { name: '原子 1.8 框架', desc: '高版本备用框架', url: SITE_CONFIG.backupFrameworkUrl },
+                        { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 原子1.8', url: SITE_CONFIG.backupPatchedUrl }
+                    ]
+                }
+            };
 
-                    const distLeft = Math.abs(x - rect.left);
-                    const distRight = Math.abs(x - rect.right);
-                    const distTop = Math.abs(y - rect.top);
-                    const distBottom = Math.abs(y - rect.bottom);
+            // ---------- 下载面板控制 ----------
+            function openDownload(type) {
+                var data = downloadData[type];
+                if (!data) return;
 
-                    const distances = [
-                        { side: 'top', dist: distTop },
-                        { side: 'bottom', dist: distBottom },
-                        { side: 'left', dist: distLeft },
-                        { side: 'right', dist: distRight }
-                    ];
-                    distances.sort((a, b) => a.dist - b.dist);
-                    const minDist = distances[0].dist;
+                downloadTitle.textContent = data.title;
+                downloadItemsEl.innerHTML = '';
 
-                    card.classList.remove('glow-top', 'glow-bottom', 'glow-left', 'glow-right');
+                data.items.forEach(function(item) {
+                    var container = document.createElement('div');
+                    container.className = 'download-item';
 
-                    if (minDist < edgeThreshold) {
-                        const side = distances[0].side;
-                        card.classList.add('glow-' + side);
-                    }
+                    var infoDiv = document.createElement('div');
+                    var nameDiv = document.createElement('div');
+                    nameDiv.className = 'download-item-name';
+                    nameDiv.textContent = item.name;
+                    var descDiv = document.createElement('div');
+                    descDiv.className = 'download-item-desc';
+                    descDiv.textContent = item.desc;
+                    infoDiv.appendChild(nameDiv);
+                    infoDiv.appendChild(descDiv);
+
+                    var btn = document.createElement('a');
+                    btn.className = 'download-btn';
+                    btn.href = item.url;
+                    btn.target = '_blank';
+                    btn.rel = 'noopener noreferrer';
+                    btn.textContent = '下载';
+
+                    container.appendChild(infoDiv);
+                    container.appendChild(btn);
+                    downloadItemsEl.appendChild(container);
                 });
+
+                downloadOverlay.classList.add('active');
+                mainPanel.classList.add('inactive');
+                // 确保辉光持续可见（不移除 hidden，已通过 z-index 解决）
             }
 
-            window.addEventListener('mousemove', (e) => {
-                updateGlowPosition(e.clientX, e.clientY);
+            function closeDownload() {
+                downloadOverlay.classList.remove('active');
+                mainPanel.classList.remove('inactive');
+                globalGlow.classList.remove('hidden');
+                mainPanel.style.animation = 'none';
+                void mainPanel.offsetWidth;
+                mainPanel.style.animation = 'panelIn 0.6s cubic-bezier(0.16,1,0.3,1) forwards';
+            }
+
+            backBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                closeDownload();
             });
-            window.addEventListener('touchmove', (e) => {
+
+            downloadOverlay.addEventListener('click', function(e) {
+                if (e.target === downloadOverlay) {
+                    closeDownload();
+                }
+            });
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && downloadOverlay.classList.contains('active')) {
+                    closeDownload();
+                }
+            });
+
+            // ---------- 全局光效（持续跟随移动） ----------
+            function updateGlowPosition(x, y) {
+                document.documentElement.style.setProperty('--mouse-x', x + 'px');
+                document.documentElement.style.setProperty('--mouse-y', y + 'px');
+            }
+            window.addEventListener('mousemove', function(e) {
+                updateGlowPosition(e.clientX, e.clientY);
+            }, { passive: true });
+            window.addEventListener('touchmove', function(e) {
                 if (e.touches.length > 0) {
                     updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
                 }
             }, { passive: true });
 
-            updateGlowPosition(window.innerWidth / 2, window.innerHeight / 2);
-            window.addEventListener('resize', () => {
-                updateGlowPosition(mouseX, mouseY);
-            });
-        })();
+            // ---------- 彩蛋触发（长按署名区域，1秒，移动取消） ----------
+            var longPressTimer = null;
+            var pressStartX = 0;
+            var pressStartY = 0;
+            var isPressing = false;
+            var MOVEMENT_THRESHOLD = 10;
 
-        // ========== 安卓版本检测与推荐 ==========
-        (function detectAndroidVersion() {
-            const resultDiv = document.getElementById('detectResult');
-            if (!resultDiv) return;
-
-            const ua = navigator.userAgent || '';
-            const isAppleDevice = /iPhone|iPad|iPod|iOS/i.test(ua);
-            const isAndroid = /Android/i.test(ua);
-
-            // 苹果设备检测
-            if (isAppleDevice) {
-                resultDiv.className = 'detect-result apple-warning show';
-                resultDiv.innerHTML = `
-                    <div class="detect-title">
-                        <span class="icon">!</span>
-                        检测到苹果设备
-                    </div>
-                    <div class="detect-desc">
-                        VHax是安卓Xposed模块，不支持苹果IOS系统。
-                    </div>
-                `;
-                resultDiv.style.display = 'block';
-                return;
+            function showEasterEgg() {
+                if (downloadOverlay.classList.contains('active')) return;
+                easterEgg.classList.add('active');
+                setTimeout(function() {
+                    easterEgg.classList.remove('active');
+                }, 2000);
             }
 
-            // 安卓设备检测
-            if (isAndroid) {
-                const versionMatch = ua.match(/Android\s+([0-9]+(?:\.[0-9]+)?)/i);
-                let androidVersion = null;
-                if (versionMatch && versionMatch[1]) {
-                    const versionStr = versionMatch[1];
-                    androidVersion = parseInt(versionStr, 10);
+            function cancelLongPress() {
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
                 }
+                isPressing = false;
+            }
 
-                // 检测失败或版本低于9时不提示（隐藏）
-                if (!androidVersion || isNaN(androidVersion) || androidVersion < 9) {
-                    return;
-                }
-
-                let recommendTitle, recommendDesc, recommendLink, recommendHref;
-                if (androidVersion >= 15) {
-                    recommendTitle = '推荐使用高版本适配端';
-                    recommendDesc = `检测到您的安卓版本为 <span class="highlight">Android ${androidVersion}</span>，请选择高版本适配端。`;
-                    recommendLink = '立即下载高版本';
-                    recommendHref = 'https://www.now61.cn/s/6V7NtR';
+            function startLongPress(e) {
+                if (downloadOverlay.classList.contains('active')) return;
+                cancelLongPress();
+                isPressing = true;
+                if (e.touches) {
+                    pressStartX = e.touches[0].clientX;
+                    pressStartY = e.touches[0].clientY;
                 } else {
-                    recommendTitle = '推荐使用低版本适配端';
-                    recommendDesc = `检测到您的安卓版本为 <span class="highlight">Android ${androidVersion}</span>，请选择低版本适配端。`;
-                    recommendLink = '立即下载低版本';
-                    recommendHref = 'https://www.now61.cn/s/xEyasj';
+                    pressStartX = e.clientX;
+                    pressStartY = e.clientY;
                 }
-
-                resultDiv.className = 'detect-result show';
-                resultDiv.innerHTML = `
-                    <div class="detect-title">
-                        <span class="icon">✓</span>
-                        ${recommendTitle}
-                    </div>
-                    <div class="detect-desc">
-                        ${recommendDesc}
-                    </div>
-                    <a class="detect-link" href="${recommendHref}" target="_blank" rel="noopener noreferrer">${recommendLink}</a>
-                `;
-                resultDiv.style.display = 'block';
-                return;
+                longPressTimer = setTimeout(function() {
+                    if (isPressing) {
+                        showEasterEgg();
+                    }
+                    cancelLongPress();
+                }, 1000);
             }
 
-            // 其他情况：检测失败或隐藏，保持隐藏，不显示任何提示
-            // 无需操作
-        })();
-
-        // ========== 粒子连线（面板区域内） ==========
-        (function() {
-            const canvas = document.getElementById('particleCanvas');
-            const ctx = canvas.getContext('2d');
-            const panel = document.getElementById('mainPanel');
-            let particles = [];
-            let rafId = null;
-            let resizeTimer = null;
-
-            function getPanelBounds() {
-                if (!panel) return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-                const rect = panel.getBoundingClientRect();
-                return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-            }
-
-            function initCanvas() {
-                const dpr = window.devicePixelRatio || 1;
-                canvas.width = window.innerWidth * dpr;
-                canvas.height = window.innerHeight * dpr;
-                canvas.style.width = window.innerWidth + 'px';
-                canvas.style.height = window.innerHeight + 'px';
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            }
-
-            function createParticles(count) {
-                const bounds = getPanelBounds();
-                particles = [];
-                for (let i = 0; i < count; i++) {
-                    particles.push({
-                        x: bounds.left + Math.random() * bounds.width,
-                        y: bounds.top + Math.random() * bounds.height,
-                        radius: Math.random() * 1.8 + 0.4,
-                        speedX: (Math.random() - 0.5) * 0.22,
-                        speedY: (Math.random() - 0.5) * 0.22,
-                        alpha: Math.random() * 0.45 + 0.15,
-                        pulse: Math.random() * 0.025 + 0.006,
-                        pulseSpeed: Math.random() * 0.018 + 0.005,
-                    });
+            function moveLongPress(e) {
+                if (!isPressing) return;
+                var currentX, currentY;
+                if (e.touches) {
+                    currentX = e.touches[0].clientX;
+                    currentY = e.touches[0].clientY;
+                } else {
+                    currentX = e.clientX;
+                    currentY = e.clientY;
+                }
+                var dx = currentX - pressStartX;
+                var dy = currentY - pressStartY;
+                if (dx * dx + dy * dy > MOVEMENT_THRESHOLD * MOVEMENT_THRESHOLD) {
+                    cancelLongPress();
                 }
             }
 
-            function drawParticles(time) {
-                const w = window.innerWidth;
-                const h = window.innerHeight;
-                ctx.clearRect(0, 0, w, h);
-                const bounds = getPanelBounds();
+            creditArea.addEventListener('touchstart', startLongPress, { passive: true });
+            creditArea.addEventListener('touchmove', moveLongPress, { passive: true });
+            creditArea.addEventListener('touchend', cancelLongPress, { passive: true });
+            creditArea.addEventListener('touchcancel', cancelLongPress, { passive: true });
 
-                for (let i = 0; i < particles.length; i++) {
-                    const p = particles[i];
-                    p.x += p.speedX;
-                    p.y += p.speedY;
+            creditArea.addEventListener('mousedown', startLongPress);
+            creditArea.addEventListener('mousemove', moveLongPress);
+            creditArea.addEventListener('mouseup', cancelLongPress);
+            creditArea.addEventListener('mouseleave', cancelLongPress);
 
-                    if (p.x < bounds.left) p.x = bounds.left + bounds.width;
-                    if (p.x > bounds.left + bounds.width) p.x = bounds.left;
-                    if (p.y < bounds.top) p.y = bounds.top + bounds.height;
-                    if (p.y > bounds.top + bounds.height) p.y = bounds.top;
+            // ---------- 卡片交互（滑动描边优化） ----------
+            function getHoverableCards() {
+                return Array.prototype.slice.call(document.querySelectorAll('.option-card, .download-item'));
+            }
 
-                    p.alpha += Math.sin(time * p.pulseSpeed + i) * p.pulse;
-                    p.alpha = Math.max(0.08, Math.min(0.7, p.alpha));
+            function clearAllHoverEffects() {
+                getHoverableCards().forEach(function(c) {
+                    c.classList.remove('hover-effect');
+                });
+            }
 
-                    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 4);
-                    grad.addColorStop(0, `rgba(47, 143, 255, ${p.alpha})`);
-                    grad.addColorStop(0.5, `rgba(44, 212, 255, ${p.alpha * 0.6})`);
-                    grad.addColorStop(1, 'rgba(47, 143, 255, 0)');
-                    ctx.beginPath();
-                    ctx.arc(p.x, p.y, p.radius * 4, 0, Math.PI * 2);
-                    ctx.fillStyle = grad;
-                    ctx.fill();
+            function isPointInElement(el, x, y) {
+                var rect = el.getBoundingClientRect();
+                return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+            }
 
-                    ctx.beginPath();
-                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                    ctx.fillStyle = `rgba(190, 225, 255, ${p.alpha * 1.1})`;
-                    ctx.fill();
-                }
-
-                const linkDist = 110;
-                for (let i = 0; i < particles.length; i++) {
-                    for (let j = i + 1; j < particles.length; j++) {
-                        const dx = particles[i].x - particles[j].x;
-                        const dy = particles[i].y - particles[j].y;
-                        const dist = Math.sqrt(dx * dx + dy * dy);
-                        if (dist < linkDist) {
-                            const opacity = (1 - dist / linkDist) * 0.12;
-                            ctx.beginPath();
-                            ctx.moveTo(particles[i].x, particles[i].y);
-                            ctx.lineTo(particles[j].x, particles[j].y);
-                            ctx.strokeStyle = `rgba(47, 143, 255, ${opacity})`;
-                            ctx.lineWidth = 0.5;
-                            ctx.stroke();
-                        }
+            document.addEventListener('touchmove', function(e) {
+                if (!e.touches || e.touches.length === 0) return;
+                var touch = e.touches[0];
+                var x = touch.clientX;
+                var y = touch.clientY;
+                var hovered = null;
+                var cards = getHoverableCards();
+                for (var i = 0; i < cards.length; i++) {
+                    if (isPointInElement(cards[i], x, y)) {
+                        hovered = cards[i];
+                        break;
                     }
                 }
-            }
+                var currentHovered = document.querySelector('.hover-effect');
+                if (currentHovered !== hovered) {
+                    clearAllHoverEffects();
+                    if (hovered) {
+                        hovered.classList.add('hover-effect');
+                    }
+                }
+            }, { passive: true });
 
-            function animate(time) {
-                drawParticles(time || 0);
-                rafId = requestAnimationFrame(animate);
-            }
+            document.addEventListener('touchend', function() {
+                setTimeout(function() {
+                    clearAllHoverEffects();
+                }, 400);
+            }, { passive: true });
 
-            function startAnimation() {
-                if (rafId) cancelAnimationFrame(rafId);
-                initCanvas();
-                createParticles(35);
-                animate(0);
-            }
+            // 一级卡片点击处理
+            var oneLevelCards = Array.prototype.slice.call(document.querySelectorAll('.option-card'));
+            var lastTouchHandledTimestamp = 0;
+            var isTouching = false;
+            var touchStartX = 0;
+            var touchStartY = 0;
 
-            function handleResize() {
-                clearTimeout(resizeTimer);
-                resizeTimer = setTimeout(() => {
-                    initCanvas();
-                    createParticles(35);
-                }, 150);
-            }
+            oneLevelCards.forEach(function(card) {
+                var type = card.dataset.type;
+                if (!type) return;
 
-            window.addEventListener('resize', handleResize);
-            startAnimation();
-            window.addEventListener('beforeunload', () => {
-                if (rafId) cancelAnimationFrame(rafId);
+                function handleActivate() {
+                    card.classList.add('pressed');
+                    setTimeout(function() {
+                        card.classList.remove('pressed');
+                        if (type === 'module') {
+                            window.open(SITE_CONFIG.moduleUrl, '_blank', 'noopener');
+                        } else {
+                            openDownload(type);
+                        }
+                    }, 180);
+                }
+
+                card.addEventListener('touchstart', function(e) {
+                    if (downloadOverlay.classList.contains('active')) return;
+                    isTouching = true;
+                    if (e.touches.length > 0) {
+                        touchStartX = e.touches[0].clientX;
+                        touchStartY = e.touches[0].clientY;
+                    }
+                    card.classList.add('pressed');
+                }, { passive: true });
+
+                card.addEventListener('touchmove', function(e) {
+                    if (!isTouching || downloadOverlay.classList.contains('active')) return;
+                    if (e.touches.length > 0) {
+                        var dx = e.touches[0].clientX - touchStartX;
+                        var dy = e.touches[0].clientY - touchStartY;
+                        if (dx * dx + dy * dy > 100) {
+                            card.classList.remove('pressed');
+                        }
+                    }
+                }, { passive: true });
+
+                card.addEventListener('touchend', function(e) {
+                    if (downloadOverlay.classList.contains('active')) {
+                        isTouching = false;
+                        card.classList.remove('pressed');
+                        return;
+                    }
+                    var wasPressed = card.classList.contains('pressed');
+                    card.classList.remove('pressed');
+                    if (isTouching && wasPressed) {
+                        lastTouchHandledTimestamp = Date.now();
+                        handleActivate();
+                    }
+                    isTouching = false;
+                }, { passive: true });
+
+                card.addEventListener('touchcancel', function() {
+                    isTouching = false;
+                    card.classList.remove('pressed');
+                }, { passive: true });
+
+                card.addEventListener('mousedown', function() {
+                    if (downloadOverlay.classList.contains('active')) return;
+                    card.classList.add('pressed');
+                });
+                card.addEventListener('mouseup', function() {
+                    card.classList.remove('pressed');
+                });
+                card.addEventListener('mouseleave', function() {
+                    card.classList.remove('hover-effect');
+                    card.classList.remove('pressed');
+                });
+
+                card.addEventListener('click', function(e) {
+                    if (downloadOverlay.classList.contains('active')) return;
+                    e.stopPropagation();
+                    if (Date.now() - lastTouchHandledTimestamp < 300) return;
+                    handleActivate();
+                });
             });
+
+            // ---------- 设备检测 ----------
+            (function detectDevice() {
+                var ua = navigator.userAgent || '';
+                var isMacOS = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod|iOS/i.test(ua);
+                var isWindows = /Windows/i.test(ua);
+                var isAppleDevice = /iPhone|iPad|iPod|iOS/i.test(ua);
+                var isAndroid = /Android/i.test(ua);
+
+                function show(msg, className) {
+                    detectResultEl.className = 'detect-result show ' + (className || '');
+                    detectResultEl.innerHTML = msg;
+                }
+
+                if (isMacOS) {
+                    show('<strong>检测到 macOS</strong> — VHax是安卓Xposed模块，不支持macOS系统。', 'mac-warning');
+                    return;
+                }
+                if (isWindows) {
+                    show('<strong>检测到 Windows</strong> — VHax是安卓Xposed模块，不支持Windows系统。', 'windows-warning');
+                    return;
+                }
+                if (isAppleDevice) {
+                    show('<strong>检测到苹果设备</strong> — VHax是安卓Xposed模块，不支持苹果IOS系统。', 'apple-warning');
+                    return;
+                }
+                if (isAndroid) {
+                    var m = ua.match(/Android\s+([0-9]+)/i);
+                    if (m && m[1]) {
+                        var v = parseInt(m[1], 10);
+                        if (v < 9) {
+                            show('<strong>您的安卓版本过老</strong> — 检测到Android ' + v + '，需要升级至安卓9及以上才能使用。', 'low-version-warning');
+                            return;
+                        }
+                        if (v >= 15) {
+                            cardHigh.classList.add('recommended');
+                            show('<strong>推荐高版本适配端</strong> — Android ' + v + ' · 请下载绿色标记版本。');
+                        } else {
+                            cardLow.classList.add('recommended');
+                            show('<strong>推荐低版本适配端</strong> — Android ' + v + ' · 请下载绿色标记版本。');
+                        }
+                    }
+                    return;
+                }
+                show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'other-warning');
+            })();
+
+            // ---------- 粒子动画 ----------
+            (function initParticles() {
+                var ctx = particleCanvas.getContext('2d');
+                var particles = [];
+                var animationId = null;
+                var isAnimating = false;
+                var initialized = false;
+
+                function resizeCanvas() {
+                    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+                    particleCanvas.width = window.innerWidth * dpr;
+                    particleCanvas.height = window.innerHeight * dpr;
+                    particleCanvas.style.width = window.innerWidth + 'px';
+                    particleCanvas.style.height = window.innerHeight + 'px';
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                }
+
+                function spawnParticles() {
+                    resizeCanvas();
+                    var rect = mainPanel.getBoundingClientRect();
+                    particles = [];
+                    for (var i = 0; i < 18; i++) {
+                        particles.push({
+                            x: rect.left + Math.random() * rect.width,
+                            y: rect.top + Math.random() * rect.height,
+                            r: Math.random() * 1.5 + 0.4,
+                            vx: (Math.random() - 0.5) * 0.15,
+                            vy: (Math.random() - 0.5) * 0.15
+                        });
+                    }
+                }
+
+                function draw() {
+                    animationId = null;
+                    if (!isAnimating) return;
+                    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+                    var rect = mainPanel.getBoundingClientRect();
+                    var left = rect.left;
+                    var top = rect.top;
+                    var right = rect.left + rect.width;
+                    var bottom = rect.top + rect.height;
+
+                    ctx.beginPath();
+                    particles.forEach(function(p) {
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        if (p.x < left) p.x = right;
+                        if (p.x > right) p.x = left;
+                        if (p.y < top) p.y = bottom;
+                        if (p.y > bottom) p.y = top;
+                        ctx.moveTo(p.x + p.r, p.y);
+                        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    });
+                    ctx.fillStyle = 'rgba(150,200,255,0.5)';
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    for (var i = 0; i < particles.length; i++) {
+                        for (var j = i + 1; j < particles.length; j++) {
+                            var dx = particles[i].x - particles[j].x;
+                            var dy = particles[i].y - particles[j].y;
+                            if (dx * dx + dy * dy < 8100) {
+                                ctx.moveTo(particles[i].x, particles[i].y);
+                                ctx.lineTo(particles[j].x, particles[j].y);
+                            }
+                        }
+                    }
+                    ctx.strokeStyle = 'rgba(47,143,255,0.1)';
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+
+                    animationId = requestAnimationFrame(draw);
+                }
+
+                function startAnimation() {
+                    if (isAnimating) return;
+                    isAnimating = true;
+                    if (animationId === null) {
+                        animationId = requestAnimationFrame(draw);
+                    }
+                }
+
+                function stopAnimation() {
+                    isAnimating = false;
+                    if (animationId !== null) {
+                        cancelAnimationFrame(animationId);
+                        animationId = null;
+                    }
+                }
+
+                setTimeout(function() {
+                    if (!initialized) {
+                        spawnParticles();
+                        initialized = true;
+                        startAnimation();
+                    }
+                }, 700);
+
+                var resizeTimeout;
+                window.addEventListener('resize', function() {
+                    clearTimeout(resizeTimeout);
+                    resizeTimeout = setTimeout(function() {
+                        if (initialized) {
+                            spawnParticles();
+                        }
+                    }, 200);
+                }, { passive: true });
+
+                document.addEventListener('visibilitychange', function() {
+                    if (document.hidden) {
+                        stopAnimation();
+                    } else {
+                        startAnimation();
+                    }
+                });
+
+                window.addEventListener('pagehide', stopAnimation);
+            })();
         })();
     </script>
 </body>
