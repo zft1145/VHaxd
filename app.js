@@ -1,7 +1,7 @@
 'use strict';
 
 const SITE_CONFIG = {
-    moduleUrl: 'https://plum.now61.cn/f/5rXfp/VHax_1.0.15.apk',
+    moduleUrl: 'https://plum.now61.cn/f/ywGuN/VHax_1.0.16.aPK',
     lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
     lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
     highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
