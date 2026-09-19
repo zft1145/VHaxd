@@ -45,6 +45,16 @@ function getCorsHeaders(request) {
 
 export default {
     async fetch(request, env, ctx) {
+        if (path === '/api/_diag') {
+    return jsonResponse({
+        hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0,
+        secretLen: env.ADMIN_KEY ? env.ADMIN_KEY.length : 0,
+        secretType: typeof env.ADMIN_KEY,
+        envKeys: Object.keys(env).filter(function(k) {
+            return k !== 'CONFIG_KV';
+        })
+    }, 200, corsHeaders);
+        }
         const url = new URL(request.url);
         const path = url.pathname;
         const corsHeaders = getCorsHeaders(request);
