@@ -1,9 +1,7 @@
 'use strict';
 
-// ===================== API 地址（Worker 域名） =====================
 const API_BASE = 'https://vhaxt.zft1145.top';
 
-// ===================== 全局配置（运行时从 API 填充） =====================
 const SITE_CONFIG = {
     moduleUrl: '',
     lowFrameworkUrl: '',
@@ -15,7 +13,6 @@ const SITE_CONFIG = {
     latestVersion: '加载中...'
 };
 
-// ===================== DOM 元素引用 =====================
 const versionDisplay = document.getElementById('v1');
 const mainPanel = document.getElementById('p1');
 const downloadOverlay = document.getElementById('o1');
@@ -30,7 +27,6 @@ const particleCanvas = document.getElementById('c1');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-// ===================== 动态下载数据 =====================
 function getDownloadData() {
     return {
         low: {
@@ -57,7 +53,6 @@ function getDownloadData() {
     };
 }
 
-// ===================== 从 Worker API 拉取配置 =====================
 function fetchRemoteConfig() {
     return fetch(API_BASE + '/api/config', { cache: 'no-store' })
         .then(function (res) {
@@ -69,12 +64,11 @@ function fetchRemoteConfig() {
             versionDisplay.textContent = SITE_CONFIG.latestVersion;
         })
         .catch(function (e) {
-            console.warn('配置加载失败，使用占位数据', e);
+            console.warn('配置加载失败', e);
             versionDisplay.textContent = '加载失败';
         });
 }
 
-// ===================== 下载面板控制 =====================
 function openDownload(type) {
     const data = getDownloadData()[type];
     if (!data) return;
@@ -134,7 +128,6 @@ document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && downloadOverlay.classList.contains('on')) closeDownload();
 });
 
-// ===================== 辉光球直接跟随 =====================
 function updateGlowPosition(x, y) {
     document.documentElement.style.setProperty('--s', x + 'px');
     document.documentElement.style.setProperty('--t', y + 'px');
@@ -150,13 +143,11 @@ window.addEventListener('touchmove', function (e) {
     }
 }, { passive: true });
 
-// ===================== 署名区域动态创建 =====================
 const footerBar = document.createElement('div');
 footerBar.className = 'fb-x';
 footerBar.textContent = 'by 代理ZFT1145';
 document.body.appendChild(footerBar);
 
-// ===================== 长按彩蛋 =====================
 let longPressTimer = null;
 let pressStartX = 0;
 let pressStartY = 0;
@@ -178,9 +169,7 @@ function createEggLayer() {
 function showEasterEgg() {
     if (downloadOverlay.classList.contains('on')) return;
     const eggLayer = createEggLayer();
-    setTimeout(function () {
-        eggLayer.remove();
-    }, 2000);
+    setTimeout(function () { eggLayer.remove(); }, 2000);
 }
 
 function cancelLongPress() {
@@ -234,7 +223,6 @@ footerBar.addEventListener('mousemove', moveLongPress);
 footerBar.addEventListener('mouseup', cancelLongPress);
 footerBar.addEventListener('mouseleave', cancelLongPress);
 
-// ===================== 卡片滑动描边 =====================
 function getHoverableCards() {
     return Array.from(document.querySelectorAll('.opt-x, .dl-item'));
 }
@@ -274,7 +262,6 @@ document.addEventListener('touchend', function () {
     setTimeout(clearAllHoverEffects, 400);
 }, { passive: true });
 
-// ===================== 一级卡片交互 =====================
 const oneLevelCards = Array.from(document.querySelectorAll('.opt-x'));
 let lastTouchHandledTimestamp = 0;
 let isTouching = false;
@@ -355,7 +342,6 @@ oneLevelCards.forEach(function (card) {
     });
 });
 
-// ===================== 设备检测 =====================
 (function detectDevice() {
     const ua = navigator.userAgent || '';
     const isMacOS = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod|iOS/i.test(ua);
@@ -401,7 +387,6 @@ oneLevelCards.forEach(function (card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
-// ===================== 粒子动画 =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -498,5 +483,4 @@ oneLevelCards.forEach(function (card) {
     window.addEventListener('pagehide', stopAnimation);
 })();
 
-// ===================== 初始化：先拉配置，再刷新界面 =====================
 fetchRemoteConfig();

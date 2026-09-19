@@ -109,7 +109,6 @@
         .toast.success { background: var(--success); color: #052010; }
         .toast.error { background: var(--danger); color: white; }
 
-        /* 登录界面 */
         #loginBox {
             position: fixed;
             inset: 0;
@@ -152,7 +151,6 @@
         #panel[hidden] { display: none; }
         #loginBox[hidden] { display: none; }
 
-        /* 加载中 */
         #loading {
             position: fixed;
             inset: 0;
@@ -253,13 +251,9 @@
 (function () {
     'use strict';
 
-    // ===== Worker API 地址 =====
     const API_BASE = 'https://vhaxt.zft1145.top';
-
-    // ===== sessionStorage 中的密钥键名 =====
     const STORAGE_KEY = 'vhax_admin_key';
 
-    // ===== DOM 引用 =====
     const loadingEl = document.getElementById('loading');
     const loginBox = document.getElementById('loginBox');
     const panelEl = document.getElementById('panel');
@@ -268,7 +262,6 @@
     const loginError = document.getElementById('loginError');
     const logoutBtn = document.getElementById('logoutBtn');
 
-    // ===== Toast =====
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
     function toast(msg, type) {
@@ -280,7 +273,6 @@
         toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2500);
     }
 
-    // ===== 字段列表 =====
     const FIELDS = [
         'latestVersion', 'moduleUrl',
         'lowFrameworkUrl', 'lowPatchedUrl',
@@ -288,44 +280,32 @@
         'backupFrameworkUrl', 'backupPatchedUrl'
     ];
 
-    // ===== 获取已保存的密钥 =====
     function getStoredKey() {
-        try {
-            return sessionStorage.getItem(STORAGE_KEY) || '';
-        } catch (e) {
-            return '';
-        }
+        try { return sessionStorage.getItem(STORAGE_KEY) || ''; }
+        catch (e) { return ''; }
     }
 
-    // ===== 保存密钥 =====
     function setStoredKey(key) {
         try {
-            if (key) {
-                sessionStorage.setItem(STORAGE_KEY, key);
-            } else {
-                sessionStorage.removeItem(STORAGE_KEY);
-            }
-        } catch (e) { /* ignore */ }
+            if (key) sessionStorage.setItem(STORAGE_KEY, key);
+            else sessionStorage.removeItem(STORAGE_KEY);
+        } catch (e) {}
     }
 
-    // ===== 向 Worker 验证密钥 =====
     function verifyKey(key) {
         return fetch(API_BASE + '/api/admin/verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key: key })
-        })
-        .then(function (res) {
+        }).then(function (res) {
             if (!res.ok) throw new Error('Unauthorized');
             return res.json();
-        })
-        .then(function (data) {
+        }).then(function (data) {
             if (!data.success) throw new Error('Unauthorized');
             return true;
         });
     }
 
-    // ===== 加载配置 =====
     function loadConfig() {
         return fetch(API_BASE + '/api/config', { cache: 'no-store' })
             .then(function (res) {
@@ -343,14 +323,10 @@
             });
     }
 
-    // ===== 保存配置 =====
     function saveConfig(e) {
         e.preventDefault();
         const key = getStoredKey();
-        if (!key) {
-            showLogin();
-            return;
-        }
+        if (!key) { showLogin(); return; }
 
         const payload = {};
         for (let i = 0; i < FIELDS.length; i++) {
@@ -376,8 +352,7 @@
                 'X-Admin-Key': key
             },
             body: JSON.stringify(payload)
-        })
-        .then(function (res) {
+        }).then(function (res) {
             if (res.status === 401) {
                 setStoredKey('');
                 showLogin();
@@ -389,20 +364,16 @@
                 });
             }
             return res.json();
-        })
-        .then(function () {
+        }).then(function () {
             toast('保存成功', 'success');
-        })
-        .catch(function (err) {
+        }).catch(function (err) {
             toast('保存失败: ' + err.message, 'error');
-        })
-        .finally(function () {
+        }).finally(function () {
             btn.disabled = false;
             btn.textContent = '保存配置';
         });
     }
 
-    // ===== 显示登录界面 =====
     function showLogin() {
         loadingEl.hidden = true;
         panelEl.hidden = true;
@@ -412,7 +383,6 @@
         keyInput.focus();
     }
 
-    // ===== 显示管理面板 =====
     function showPanel() {
         loadingEl.hidden = true;
         loginBox.hidden = true;
@@ -420,7 +390,6 @@
         loadConfig();
     }
 
-    // ===== 登录 =====
     function doLogin() {
         const key = keyInput.value.trim();
         if (!key) {
@@ -448,13 +417,11 @@
             });
     }
 
-    // ===== 登出 =====
     function doLogout() {
         setStoredKey('');
         showLogin();
     }
 
-    // ===== 事件绑定 =====
     loginBtn.addEventListener('click', doLogin);
     keyInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -466,19 +433,14 @@
     document.getElementById('configForm').addEventListener('submit', saveConfig);
     document.getElementById('reloadBtn').addEventListener('click', loadConfig);
 
-    // ===== 初始化 =====
     (function init() {
         const storedKey = getStoredKey();
         if (!storedKey) {
             showLogin();
             return;
         }
-
-        // 有缓存密钥，自动验证
         verifyKey(storedKey)
-            .then(function () {
-                showPanel();
-            })
+            .then(function () { showPanel(); })
             .catch(function () {
                 setStoredKey('');
                 showLogin();
