@@ -1,7 +1,6 @@
 /**
  * VHax 下载站后端 API
- * 部署域名：https://vhaxt.zft1145.top
- * 前端 Pages 域名：https://vhax.zft1145.top
+ * 管理员密钥存储在 KV 的 admin-key 键中（不再依赖 Secret）
  */
 
 const DEFAULT_CONFIG = {
@@ -16,6 +15,7 @@ const DEFAULT_CONFIG = {
 };
 
 const CONFIG_KEY = 'site-config';
+const ADMIN_KEY_KEY = 'admin-key';
 const REQUIRED_FIELDS = [
     'moduleUrl', 'lowFrameworkUrl', 'lowPatchedUrl',
     'highFrameworkUrl', 'highPatchedUrl',
@@ -53,14 +53,38 @@ export default {
         }
 
         try {
-            // ===== 诊断路由（排查完可删）=====
+            // ===== 诊断路由 =====
             if (path === '/api/_diag') {
+                const kvKey = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
                 return jsonResponse({
-                    hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0,
-                    secretLen: env.ADMIN_KEY ? env.ADMIN_KEY.length : 0,
-                    secretType: typeof env.ADMIN_KEY,
-                    hasKV: !!env.CONFIG_KV
+                    hasKV: !!env.CONFIG_KV,
+                    hasAdminKeyInKV: typeof kvKey === 'string' && kvKey.length > 0,
+                    adminKeyLen: kvKey ? kvKey.length : 0,
+                    hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0
                 }, 200, corsHeaders);
+            }
+
+            // ===== 一次性初始化管理员密钥 =====
+            // 用法：curl -X POST https://vhaxt.zft1145.top/api/_init \
+            //         -H "Content-Type: application/json" \
+            //         -d '{"key":"你的强密码"}'
+            // 只有 KV 中还没有 admin-key 时才能调用，一旦设置就锁定
+            if (path === '/api/_init' && request.method === 'POST') {
+                const existing = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
+                if (existing) {
+                    return jsonResponse({ error: 'Already initialized' }, 403, corsHeaders);
+                }
+                let body;
+                try {
+                    body = await request.json();
+                } catch (e) {
+                    return jsonResponse({ error: 'Invalid JSON' }, 400, corsHeaders);
+                }
+                if (!body.key || typeof body.key !== 'string' || body.key.length < 8) {
+                    return jsonResponse({ error: 'Key must be at least 8 characters' }, 400, corsHeaders);
+                }
+                await env.CONFIG_KV.put(ADMIN_KEY_KEY, body.key);
+                return jsonResponse({ success: true, message: 'Admin key initialized' }, 200, corsHeaders);
             }
 
             // ===== GET / PUT /api/config =====
@@ -70,15 +94,14 @@ export default {
                     try {
                         const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
                         if (stored) config = stored;
-                    } catch (e) {
-                        // KV 读取失败，回退默认
-                    }
+                    } catch (e) {}
                     return jsonResponse(config, 200, corsHeaders);
                 }
 
                 if (request.method === 'PUT') {
                     const adminKey = request.headers.get('X-Admin-Key');
-                    if (!isAuthorized(adminKey, env)) {
+                    const ok = await isAuthorized(adminKey, env);
+                    if (!ok) {
                         return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
                     }
 
@@ -116,9 +139,34 @@ export default {
                     return jsonResponse({ success: false }, 400, corsHeaders);
                 }
                 const key = body && body.key;
-                if (!isAuthorized(key, env)) {
+                const ok = await isAuthorized(key, env);
+                if (!ok) {
                     return jsonResponse({ success: false }, 401, corsHeaders);
                 }
+                return jsonResponse({ success: true }, 200, corsHeaders);
+            }
+
+            // ===== POST /api/admin/change-key =====
+            // 已登录用户修改密钥
+            if (path === '/api/admin/change-key' && request.method === 'POST') {
+                let body;
+                try {
+                    body = await request.json();
+                } catch (e) {
+                    return jsonResponse({ error: 'Invalid JSON' }, 400, corsHeaders);
+                }
+                const oldKey = body.oldKey;
+                const newKey = body.newKey;
+
+                const ok = await isAuthorized(oldKey, env);
+                if (!ok) {
+                    return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
+                }
+                if (!newKey || typeof newKey !== 'string' || newKey.length < 8) {
+                    return jsonResponse({ error: 'New key must be at least 8 characters' }, 400, corsHeaders);
+                }
+
+                await env.CONFIG_KV.put(ADMIN_KEY_KEY, newKey);
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
 
@@ -135,10 +183,23 @@ export default {
     }
 };
 
-function isAuthorized(provided, env) {
-    const expected = env && env.ADMIN_KEY;
-    if (!expected || typeof expected !== 'string') return false;
-    if (typeof provided !== 'string') return false;
+/**
+ * 校验管理员密钥
+ * 优先从 KV 读取，KV 没有时回退到 env.ADMIN_KEY
+ */
+async function isAuthorized(provided, env) {
+    if (typeof provided !== 'string' || !provided) return false;
+
+    let expected = null;
+    try {
+        expected = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
+    } catch (e) {}
+
+    if (!expected) {
+        expected = env.ADMIN_KEY;
+    }
+
+    if (typeof expected !== 'string' || !expected) return false;
     if (provided.length !== expected.length) return false;
 
     let mismatch = 0;
