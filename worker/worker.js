@@ -7,11 +7,11 @@
 const DEFAULT_CONFIG = {
     moduleUrl: 'https://plum.now61.cn/f/5rXfp/VHax_1.0.15.apk',
     lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
-    lowPatchedUrl: 'https://example.com/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
+    lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
     highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
-    highPatchedUrl: 'https://example.com/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
+    highPatchedUrl: 'https://plum.now61.cn/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
     backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
-    backupPatchedUrl: 'https://example.com/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk',
+    backupPatchedUrl: 'https://plum.now61.cn/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk',
     latestVersion: 'V1.0.15'
 };
 
@@ -23,7 +23,6 @@ const REQUIRED_FIELDS = [
     'latestVersion'
 ];
 
-// 允许访问 API 的前端来源
 const ALLOWED_ORIGINS = [
     'https://vhax.zft1145.top',
     'https://vhaxt.zft1145.top',
@@ -33,7 +32,7 @@ const ALLOWED_ORIGINS = [
 
 function getCorsHeaders(request) {
     const origin = request.headers.get('Origin') || '';
-    const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+    const allowed = ALLOWED_ORIGINS.indexOf(origin) !== -1 ? origin : ALLOWED_ORIGINS[0];
     return {
         'Access-Control-Allow-Origin': allowed,
         'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
@@ -45,16 +44,6 @@ function getCorsHeaders(request) {
 
 export default {
     async fetch(request, env, ctx) {
-        if (path === '/api/_diag') {
-    return jsonResponse({
-        hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0,
-        secretLen: env.ADMIN_KEY ? env.ADMIN_KEY.length : 0,
-        secretType: typeof env.ADMIN_KEY,
-        envKeys: Object.keys(env).filter(function(k) {
-            return k !== 'CONFIG_KV';
-        })
-    }, 200, corsHeaders);
-        }
         const url = new URL(request.url);
         const path = url.pathname;
         const corsHeaders = getCorsHeaders(request);
@@ -64,11 +53,26 @@ export default {
         }
 
         try {
+            // ===== 诊断路由（排查完可删）=====
+            if (path === '/api/_diag') {
+                return jsonResponse({
+                    hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0,
+                    secretLen: env.ADMIN_KEY ? env.ADMIN_KEY.length : 0,
+                    secretType: typeof env.ADMIN_KEY,
+                    hasKV: !!env.CONFIG_KV
+                }, 200, corsHeaders);
+            }
+
             // ===== GET / PUT /api/config =====
             if (path === '/api/config') {
                 if (request.method === 'GET') {
-                    let config = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
-                    if (!config) config = DEFAULT_CONFIG;
+                    let config = DEFAULT_CONFIG;
+                    try {
+                        const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
+                        if (stored) config = stored;
+                    } catch (e) {
+                        // KV 读取失败，回退默认
+                    }
                     return jsonResponse(config, 200, corsHeaders);
                 }
 
@@ -126,14 +130,15 @@ export default {
             return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
 
         } catch (e) {
-            return jsonResponse({ error: 'Internal server error', message: e.message }, 500, corsHeaders);
+            return jsonResponse({ error: 'Internal server error', message: String(e && e.message || e) }, 500, corsHeaders);
         }
     }
 };
 
 function isAuthorized(provided, env) {
     const expected = env && env.ADMIN_KEY;
-    if (!expected || typeof provided !== 'string') return false;
+    if (!expected || typeof expected !== 'string') return false;
+    if (typeof provided !== 'string') return false;
     if (provided.length !== expected.length) return false;
 
     let mismatch = 0;
@@ -145,11 +150,10 @@ function isAuthorized(provided, env) {
 
 function jsonResponse(data, status, extraHeaders) {
     return new Response(JSON.stringify(data), {
-        status,
-        headers: {
+        status: status,
+        headers: Object.assign({
             'Content-Type': 'application/json; charset=utf-8',
-            'Cache-Control': 'no-store',
-            ...extraHeaders
-        }
+            'Cache-Control': 'no-store'
+        }, extraHeaders || {})
     });
-                }
+}
