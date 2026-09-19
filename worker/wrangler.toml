@@ -1,0 +1,13 @@
+name = "vhax-download"
+main = "worker.js"
+compatibility_date = "2024-01-01"
+workers_dev = true
+
+# Cloudflare KV 命名空间绑定
+[[kv_namespaces]]
+binding = "CONFIG_KV"
+id = "3940dd3c4eed4cb3b1041cfbb6f130d5"
+preview_id = "3940dd3c4eed4cb3b1041cfbb6f130d5"
+
+# ⚠️ ADMIN_KEY 必须通过 secret 命令设置，禁止硬编码：
+# wrangler secret put ADMIN_KEY
