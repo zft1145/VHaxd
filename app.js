@@ -1,15 +1,18 @@
 'use strict';
 
-// ===================== 默认配置（API 不可用时的后备） =====================
+// ===================== API 地址（Worker 域名） =====================
+const API_BASE = 'https://vhaxt.zft1145.top';
+
+// ===================== 全局配置（运行时从 API 填充） =====================
 const SITE_CONFIG = {
-    moduleUrl: '错误',
-    lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
-    lowPatchedUrl: '错误',
-    highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
-    highPatchedUrl: '错误',
-    backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
-    backupPatchedUrl: 错误',
-    latestVersion: '最新版'
+    moduleUrl: '',
+    lowFrameworkUrl: '',
+    lowPatchedUrl: '',
+    highFrameworkUrl: '',
+    highPatchedUrl: '',
+    backupFrameworkUrl: '',
+    backupPatchedUrl: '',
+    latestVersion: '加载中...'
 };
 
 // ===================== DOM 元素引用 =====================
@@ -27,7 +30,7 @@ const particleCanvas = document.getElementById('c1');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-// ===================== 动态下载数据（每次读取最新 SITE_CONFIG） =====================
+// ===================== 动态下载数据 =====================
 function getDownloadData() {
     return {
         low: {
@@ -54,18 +57,22 @@ function getDownloadData() {
     };
 }
 
-// ===================== 从 API 拉取最新配置 =====================
-(async function fetchRemoteConfig() {
-    try {
-        const res = await fetch('/api/config', { cache: 'no-store' });
-        if (!res.ok) return;
-        const cfg = await res.json();
-        Object.assign(SITE_CONFIG, cfg);
-        versionDisplay.textContent = SITE_CONFIG.latestVersion;
-    } catch (e) {
-        // API 不可用时继续使用默认配置
-    }
-})();
+// ===================== 从 Worker API 拉取配置 =====================
+function fetchRemoteConfig() {
+    return fetch(API_BASE + '/api/config', { cache: 'no-store' })
+        .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(function (cfg) {
+            Object.assign(SITE_CONFIG, cfg);
+            versionDisplay.textContent = SITE_CONFIG.latestVersion;
+        })
+        .catch(function (e) {
+            console.warn('配置加载失败，使用占位数据', e);
+            versionDisplay.textContent = '加载失败';
+        });
+}
 
 // ===================== 下载面板控制 =====================
 function openDownload(type) {
@@ -159,7 +166,7 @@ const eggTextParts = ['D', 'e', 'v', '左', '良', '玉', ':', '后', '面', '�
 
 function createEggLayer() {
     const layer = document.createElement('div');
-    layer.style.cssText = 'position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:eggFadeIn 0.3s ease forwards;';
+    layer.style.cssText = 'position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
     const content = document.createElement('div');
     content.textContent = eggTextParts.join('');
     content.style.cssText = 'font-size:36px;color:#ffd700;text-shadow:0 0 40px rgba(255,215,0,1);font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;animation:eggBounce 0.8s ease infinite alternate;';
@@ -394,7 +401,7 @@ oneLevelCards.forEach(function (card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
-// ===================== 粒子动画（无连线） =====================
+// ===================== 粒子动画 =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -490,3 +497,6 @@ oneLevelCards.forEach(function (card) {
 
     window.addEventListener('pagehide', stopAnimation);
 })();
+
+// ===================== 初始化：先拉配置，再刷新界面 =====================
+fetchRemoteConfig();

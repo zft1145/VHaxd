@@ -28,10 +28,7 @@
             flex-direction: column;
             align-items: center;
         }
-        .container {
-            width: 100%;
-            max-width: 720px;
-        }
+        .container { width: 100%; max-width: 720px; }
         h1 {
             font-size: 22px;
             margin-bottom: 6px;
@@ -40,11 +37,7 @@
             background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        .subtitle {
-            font-size: 12px;
-            color: var(--text-dim);
-            margin-bottom: 24px;
-        }
+        .subtitle { font-size: 12px; color: var(--text-dim); margin-bottom: 24px; }
         .card {
             background: var(--card);
             border: 1px solid var(--border);
@@ -52,9 +45,7 @@
             padding: 24px;
             margin-bottom: 16px;
         }
-        .field {
-            margin-bottom: 16px;
-        }
+        .field { margin-bottom: 16px; }
         .field:last-child { margin-bottom: 0; }
         label {
             display: block;
@@ -80,11 +71,7 @@
             border-color: var(--accent);
             box-shadow: 0 0 0 3px rgba(47, 143, 255, 0.15);
         }
-        .actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 20px;
-        }
+        .actions { display: flex; gap: 10px; margin-top: 20px; }
         button {
             padding: 10px 20px;
             background: var(--accent);
@@ -102,10 +89,7 @@
             box-shadow: 0 0 20px rgba(47, 143, 255, 0.4);
         }
         button:active { transform: scale(0.97); }
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
         .toast {
             position: fixed;
             top: 24px;
@@ -120,18 +104,9 @@
             z-index: 100;
             pointer-events: none;
         }
-        .toast.show {
-            transform: translateX(-50%) translateY(0);
-            opacity: 1;
-        }
-        .toast.success {
-            background: var(--success);
-            color: #052010;
-        }
-        .toast.error {
-            background: var(--danger);
-            color: white;
-        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+        .toast.success { background: var(--success); color: #052010; }
+        .toast.error { background: var(--danger); color: white; }
         #verify {
             position: fixed;
             inset: 0;
@@ -215,15 +190,13 @@
 (function () {
     'use strict';
 
-    // ===== 配置 =====
-    // 如果 admin.html 与 Worker 不在同一域，请在下方填入 Worker 地址（例如 https://xxx.workers.dev）
-    const API_BASE = '';
+    // ===== Worker API 地址 =====
+    const API_BASE = 'https://vhaxt.zft1145.top';
 
-    // 验证失败时跳转的 URL
+    // ===== 验证失败时跳转的 URL =====
     const REDIRECT_URL = 'https://example.com';
 
-    // ===== 从 URL 中提取密钥 =====
-    // 访问方式：admin.html#key=你的密钥
+    // ===== 从 URL hash 中提取密钥 =====
     function getKey() {
         const hash = window.location.hash.substring(1);
         if (!hash) return null;
@@ -231,12 +204,12 @@
         return params.get('key');
     }
 
-    // ===== 跳转到外部 URL =====
+    // ===== 跳转 =====
     function redirect() {
         window.location.replace(REDIRECT_URL);
     }
 
-    // ===== Toast 提示 =====
+    // ===== Toast =====
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
     function toast(msg, type) {
@@ -245,10 +218,10 @@
         void toastEl.offsetWidth;
         toastEl.classList.add('show');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2500);
     }
 
-    // ===== 字段映射 =====
+    // ===== 字段列表 =====
     const FIELDS = [
         'latestVersion', 'moduleUrl',
         'lowFrameworkUrl', 'lowPatchedUrl',
@@ -257,22 +230,25 @@
     ];
 
     // ===== 加载配置 =====
-    async function loadConfig() {
-        try {
-            const res = await fetch(API_BASE + '/api/config', { cache: 'no-store' });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            const cfg = await res.json();
-            FIELDS.forEach(f => {
-                const el = document.getElementById(f);
-                if (el) el.value = cfg[f] || '';
+    function loadConfig() {
+        return fetch(API_BASE + '/api/config', { cache: 'no-store' })
+            .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(function (cfg) {
+                FIELDS.forEach(function (f) {
+                    const el = document.getElementById(f);
+                    if (el) el.value = cfg[f] || '';
+                });
+            })
+            .catch(function (e) {
+                toast('加载配置失败: ' + e.message, 'error');
             });
-        } catch (e) {
-            toast('加载配置失败: ' + e.message, 'error');
-        }
     }
 
     // ===== 保存配置 =====
-    async function saveConfig(e) {
+    function saveConfig(e) {
         e.preventDefault();
         const key = getKey();
         if (!key) {
@@ -281,7 +257,8 @@
         }
 
         const payload = {};
-        for (const f of FIELDS) {
+        for (let i = 0; i < FIELDS.length; i++) {
+            const f = FIELDS[i];
             const el = document.getElementById(f);
             const val = el.value.trim();
             if (!val) {
@@ -296,63 +273,65 @@
         btn.disabled = true;
         btn.textContent = '保存中...';
 
-        try {
-            const res = await fetch(API_BASE + '/api/config', {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Admin-Key': key
-                },
-                body: JSON.stringify(payload)
-            });
+        fetch(API_BASE + '/api/config', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Admin-Key': key
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(function (res) {
             if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.error || ('HTTP ' + res.status));
+                return res.json().catch(function () { return {}; }).then(function (err) {
+                    throw new Error(err.error || ('HTTP ' + res.status));
+                });
             }
+            return res.json();
+        })
+        .then(function () {
             toast('保存成功', 'success');
-        } catch (err) {
+        })
+        .catch(function (err) {
             toast('保存失败: ' + err.message, 'error');
-        } finally {
+        })
+        .finally(function () {
             btn.disabled = false;
             btn.textContent = '保存配置';
-        }
+        });
     }
 
     // ===== 初始化 =====
-    async function init() {
+    function init() {
         const key = getKey();
-
-        // 无密钥直接跳转
         if (!key) {
             redirect();
             return;
         }
 
-        // 向 Worker 验证密钥
-        try {
-            const res = await fetch(API_BASE + '/api/admin/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ key })
-            });
+        fetch(API_BASE + '/api/admin/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: key })
+        })
+        .then(function (res) {
             if (!res.ok) throw new Error('Unauthorized');
-            const data = await res.json();
+            return res.json();
+        })
+        .then(function (data) {
             if (!data.success) throw new Error('Unauthorized');
-        } catch (e) {
+
+            document.getElementById('verify').style.display = 'none';
+            document.getElementById('panel').hidden = false;
+
+            document.getElementById('configForm').addEventListener('submit', saveConfig);
+            document.getElementById('reloadBtn').addEventListener('click', loadConfig);
+
+            return loadConfig();
+        })
+        .catch(function () {
             redirect();
-            return;
-        }
-
-        // 验证通过，显示管理面板
-        document.getElementById('verify').style.display = 'none';
-        document.getElementById('panel').hidden = false;
-
-        // 绑定事件
-        document.getElementById('configForm').addEventListener('submit', saveConfig);
-        document.getElementById('reloadBtn').addEventListener('click', loadConfig);
-
-        // 加载当前配置
-        await loadConfig();
+        });
     }
 
     init();
