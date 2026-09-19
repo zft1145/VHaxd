@@ -55,7 +55,8 @@
             font-weight: 500;
         }
         input[type="text"],
-        input[type="url"] {
+        input[type="url"],
+        input[type="password"] {
             width: 100%;
             padding: 10px 12px;
             background: #081424;
@@ -107,7 +108,52 @@
         .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
         .toast.success { background: var(--success); color: #052010; }
         .toast.error { background: var(--danger); color: white; }
-        #verify {
+
+        /* 登录界面 */
+        #loginBox {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg);
+            padding: 20px;
+            z-index: 10;
+        }
+        #loginBox .login-card {
+            width: 100%;
+            max-width: 380px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 32px 28px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+        }
+        #loginBox h2 {
+            font-size: 18px;
+            margin-bottom: 6px;
+            background: linear-gradient(135deg, #55aaff, #2cd4ff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        #loginBox .hint {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-bottom: 20px;
+        }
+        #loginError {
+            font-size: 12px;
+            color: var(--danger);
+            margin-top: 10px;
+            min-height: 16px;
+            text-align: center;
+        }
+        #panel[hidden] { display: none; }
+        #loginBox[hidden] { display: none; }
+
+        /* 加载中 */
+        #loading {
             position: fixed;
             inset: 0;
             display: flex;
@@ -118,16 +164,33 @@
             color: var(--text-dim);
             z-index: 10;
         }
-        #panel[hidden] { display: none; }
+        #loading[hidden] { display: none; }
     </style>
 </head>
 <body>
 
-<div id="verify">正在验证身份...</div>
+<div id="loading">正在验证...</div>
+
+<div id="loginBox" hidden>
+    <div class="login-card">
+        <h2>VHax 管理后台</h2>
+        <p class="hint">请输入管理员密钥</p>
+        <input type="password" id="keyInput" placeholder="管理员密钥" autocomplete="off">
+        <div class="actions">
+            <button type="button" id="loginBtn" style="width:100%;">进入后台</button>
+        </div>
+        <p id="loginError"></p>
+    </div>
+</div>
 
 <div class="container" id="panel" hidden>
-    <h1>VHax 配置管理</h1>
-    <p class="subtitle">修改下载链接与版本信息，保存后立即生效</p>
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
+        <div>
+            <h1>VHax 配置管理</h1>
+            <p class="subtitle">修改下载链接与版本信息，保存后立即生效</p>
+        </div>
+        <button type="button" id="logoutBtn" style="padding:6px 14px; font-size:11px; background:transparent; border:1px solid var(--border); color:var(--text-dim);">登出</button>
+    </div>
 
     <form id="configForm">
         <div class="card">
@@ -193,21 +256,17 @@
     // ===== Worker API 地址 =====
     const API_BASE = 'https://vhaxt.zft1145.top';
 
-    // ===== 验证失败时跳转的 URL =====
-    const REDIRECT_URL = 'https://example.com';
+    // ===== sessionStorage 中的密钥键名 =====
+    const STORAGE_KEY = 'vhax_admin_key';
 
-    // ===== 从 URL hash 中提取密钥 =====
-    function getKey() {
-        const hash = window.location.hash.substring(1);
-        if (!hash) return null;
-        const params = new URLSearchParams(hash);
-        return params.get('key');
-    }
-
-    // ===== 跳转 =====
-    function redirect() {
-        window.location.replace(REDIRECT_URL);
-    }
+    // ===== DOM 引用 =====
+    const loadingEl = document.getElementById('loading');
+    const loginBox = document.getElementById('loginBox');
+    const panelEl = document.getElementById('panel');
+    const keyInput = document.getElementById('keyInput');
+    const loginBtn = document.getElementById('loginBtn');
+    const loginError = document.getElementById('loginError');
+    const logoutBtn = document.getElementById('logoutBtn');
 
     // ===== Toast =====
     const toastEl = document.getElementById('toast');
@@ -228,6 +287,43 @@
         'highFrameworkUrl', 'highPatchedUrl',
         'backupFrameworkUrl', 'backupPatchedUrl'
     ];
+
+    // ===== 获取已保存的密钥 =====
+    function getStoredKey() {
+        try {
+            return sessionStorage.getItem(STORAGE_KEY) || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    // ===== 保存密钥 =====
+    function setStoredKey(key) {
+        try {
+            if (key) {
+                sessionStorage.setItem(STORAGE_KEY, key);
+            } else {
+                sessionStorage.removeItem(STORAGE_KEY);
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    // ===== 向 Worker 验证密钥 =====
+    function verifyKey(key) {
+        return fetch(API_BASE + '/api/admin/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: key })
+        })
+        .then(function (res) {
+            if (!res.ok) throw new Error('Unauthorized');
+            return res.json();
+        })
+        .then(function (data) {
+            if (!data.success) throw new Error('Unauthorized');
+            return true;
+        });
+    }
 
     // ===== 加载配置 =====
     function loadConfig() {
@@ -250,9 +346,9 @@
     // ===== 保存配置 =====
     function saveConfig(e) {
         e.preventDefault();
-        const key = getKey();
+        const key = getStoredKey();
         if (!key) {
-            redirect();
+            showLogin();
             return;
         }
 
@@ -282,6 +378,11 @@
             body: JSON.stringify(payload)
         })
         .then(function (res) {
+            if (res.status === 401) {
+                setStoredKey('');
+                showLogin();
+                throw new Error('密钥已失效，请重新登录');
+            }
             if (!res.ok) {
                 return res.json().catch(function () { return {}; }).then(function (err) {
                     throw new Error(err.error || ('HTTP ' + res.status));
@@ -301,40 +402,88 @@
         });
     }
 
-    // ===== 初始化 =====
-    function init() {
-        const key = getKey();
+    // ===== 显示登录界面 =====
+    function showLogin() {
+        loadingEl.hidden = true;
+        panelEl.hidden = true;
+        loginBox.hidden = false;
+        loginError.textContent = '';
+        keyInput.value = '';
+        keyInput.focus();
+    }
+
+    // ===== 显示管理面板 =====
+    function showPanel() {
+        loadingEl.hidden = true;
+        loginBox.hidden = true;
+        panelEl.hidden = false;
+        loadConfig();
+    }
+
+    // ===== 登录 =====
+    function doLogin() {
+        const key = keyInput.value.trim();
         if (!key) {
-            redirect();
+            loginError.textContent = '请输入密钥';
             return;
         }
 
-        fetch(API_BASE + '/api/admin/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: key })
-        })
-        .then(function (res) {
-            if (!res.ok) throw new Error('Unauthorized');
-            return res.json();
-        })
-        .then(function (data) {
-            if (!data.success) throw new Error('Unauthorized');
+        loginError.textContent = '';
+        loginBtn.disabled = true;
+        loginBtn.textContent = '验证中...';
 
-            document.getElementById('verify').style.display = 'none';
-            document.getElementById('panel').hidden = false;
-
-            document.getElementById('configForm').addEventListener('submit', saveConfig);
-            document.getElementById('reloadBtn').addEventListener('click', loadConfig);
-
-            return loadConfig();
-        })
-        .catch(function () {
-            redirect();
-        });
+        verifyKey(key)
+            .then(function () {
+                setStoredKey(key);
+                showPanel();
+            })
+            .catch(function () {
+                loginError.textContent = '密钥错误，请重试';
+                keyInput.value = '';
+                keyInput.focus();
+            })
+            .finally(function () {
+                loginBtn.disabled = false;
+                loginBtn.textContent = '进入后台';
+            });
     }
 
-    init();
+    // ===== 登出 =====
+    function doLogout() {
+        setStoredKey('');
+        showLogin();
+    }
+
+    // ===== 事件绑定 =====
+    loginBtn.addEventListener('click', doLogin);
+    keyInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            doLogin();
+        }
+    });
+    logoutBtn.addEventListener('click', doLogout);
+    document.getElementById('configForm').addEventListener('submit', saveConfig);
+    document.getElementById('reloadBtn').addEventListener('click', loadConfig);
+
+    // ===== 初始化 =====
+    (function init() {
+        const storedKey = getStoredKey();
+        if (!storedKey) {
+            showLogin();
+            return;
+        }
+
+        // 有缓存密钥，自动验证
+        verifyKey(storedKey)
+            .then(function () {
+                showPanel();
+            })
+            .catch(function () {
+                setStoredKey('');
+                showLogin();
+            });
+    })();
 })();
 </script>
 </body>
