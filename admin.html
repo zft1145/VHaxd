@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>管理后台</title>
+    <style>
+        :root {
+            --bg: #0a1628;
+            --card: #0f2038;
+            --border: #1a3a5c;
+            --accent: #2f8fff;
+            --accent-bright: #55aaff;
+            --text: #eef6ff;
+            --text-dim: #94bcdb;
+            --danger: #ff5566;
+            --success: #3ddc84;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            min-height: 100vh;
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 720px;
+        }
+        h1 {
+            font-size: 22px;
+            margin-bottom: 6px;
+            background: linear-gradient(135deg, #55aaff, #2cd4ff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-bottom: 24px;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px;
+            margin-bottom: 16px;
+        }
+        .field {
+            margin-bottom: 16px;
+        }
+        .field:last-child { margin-bottom: 0; }
+        label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-dim);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        input[type="text"],
+        input[type="url"] {
+            width: 100%;
+            padding: 10px 12px;
+            background: #081424;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 13px;
+            font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+        input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(47, 143, 255, 0.15);
+        }
+        .actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+        }
+        button:hover {
+            background: var(--accent-bright);
+            box-shadow: 0 0 20px rgba(47, 143, 255, 0.4);
+        }
+        button:active { transform: scale(0.97); }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .toast {
+            position: fixed;
+            top: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            padding: 12px 24px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 100;
+            pointer-events: none;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+        .toast.success {
+            background: var(--success);
+            color: #052010;
+        }
+        .toast.error {
+            background: var(--danger);
+            color: white;
+        }
+        #verify {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg);
+            font-size: 14px;
+            color: var(--text-dim);
+            z-index: 10;
+        }
+        #panel[hidden] { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="verify">正在验证身份...</div>
+
+<div class="container" id="panel" hidden>
+    <h1>VHax 配置管理</h1>
+    <p class="subtitle">修改下载链接与版本信息，保存后立即生效</p>
+
+    <form id="configForm">
+        <div class="card">
+            <div class="field">
+                <label for="latestVersion">最新版本号</label>
+                <input type="text" id="latestVersion" placeholder="V1.0.15" required>
+            </div>
+            <div class="field">
+                <label for="moduleUrl">VHax 模块下载链接</label>
+                <input type="url" id="moduleUrl" placeholder="https://..." required>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">低版本适配端（安卓 9–14）</h3>
+            <div class="field">
+                <label for="lowFrameworkUrl">LSPatch 0.6 框架链接</label>
+                <input type="url" id="lowFrameworkUrl" required>
+            </div>
+            <div class="field">
+                <label for="lowPatchedUrl">修补后的适配端链接</label>
+                <input type="url" id="lowPatchedUrl" required>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">高版本适配端（安卓 15+）</h3>
+            <div class="field">
+                <label for="highFrameworkUrl">LSPatch 0.8 框架链接</label>
+                <input type="url" id="highFrameworkUrl" required>
+            </div>
+            <div class="field">
+                <label for="highPatchedUrl">修补后的适配端链接</label>
+                <input type="url" id="highPatchedUrl" required>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">备用通道（安卓 12+）</h3>
+            <div class="field">
+                <label for="backupFrameworkUrl">原子 1.8 框架链接</label>
+                <input type="url" id="backupFrameworkUrl" required>
+            </div>
+            <div class="field">
+                <label for="backupPatchedUrl">修补后的适配端链接</label>
+                <input type="url" id="backupPatchedUrl" required>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button type="submit" id="saveBtn">保存配置</button>
+            <button type="button" id="reloadBtn" style="background:transparent;border:1px solid var(--border);color:var(--text-dim);">重新加载</button>
+        </div>
+    </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ===== 配置 =====
+    // 如果 admin.html 与 Worker 不在同一域，请在下方填入 Worker 地址（例如 https://xxx.workers.dev）
+    const API_BASE = '';
+
+    // 验证失败时跳转的 URL
+    const REDIRECT_URL = 'https://example.com';
+
+    // ===== 从 URL 中提取密钥 =====
+    // 访问方式：admin.html#key=你的密钥
+    function getKey() {
+        const hash = window.location.hash.substring(1);
+        if (!hash) return null;
+        const params = new URLSearchParams(hash);
+        return params.get('key');
+    }
+
+    // ===== 跳转到外部 URL =====
+    function redirect() {
+        window.location.replace(REDIRECT_URL);
+    }
+
+    // ===== Toast 提示 =====
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function toast(msg, type) {
+        toastEl.textContent = msg;
+        toastEl.className = 'toast ' + (type || 'success');
+        void toastEl.offsetWidth;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+    }
+
+    // ===== 字段映射 =====
+    const FIELDS = [
+        'latestVersion', 'moduleUrl',
+        'lowFrameworkUrl', 'lowPatchedUrl',
+        'highFrameworkUrl', 'highPatchedUrl',
+        'backupFrameworkUrl', 'backupPatchedUrl'
+    ];
+
+    // ===== 加载配置 =====
+    async function loadConfig() {
+        try {
+            const res = await fetch(API_BASE + '/api/config', { cache: 'no-store' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const cfg = await res.json();
+            FIELDS.forEach(f => {
+                const el = document.getElementById(f);
+                if (el) el.value = cfg[f] || '';
+            });
+        } catch (e) {
+            toast('加载配置失败: ' + e.message, 'error');
+        }
+    }
+
+    // ===== 保存配置 =====
+    async function saveConfig(e) {
+        e.preventDefault();
+        const key = getKey();
+        if (!key) {
+            redirect();
+            return;
+        }
+
+        const payload = {};
+        for (const f of FIELDS) {
+            const el = document.getElementById(f);
+            const val = el.value.trim();
+            if (!val) {
+                toast('请填写完整：' + f, 'error');
+                el.focus();
+                return;
+            }
+            payload[f] = val;
+        }
+
+        const btn = document.getElementById('saveBtn');
+        btn.disabled = true;
+        btn.textContent = '保存中...';
+
+        try {
+            const res = await fetch(API_BASE + '/api/config', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Admin-Key': key
+                },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || ('HTTP ' + res.status));
+            }
+            toast('保存成功', 'success');
+        } catch (err) {
+            toast('保存失败: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '保存配置';
+        }
+    }
+
+    // ===== 初始化 =====
+    async function init() {
+        const key = getKey();
+
+        // 无密钥直接跳转
+        if (!key) {
+            redirect();
+            return;
+        }
+
+        // 向 Worker 验证密钥
+        try {
+            const res = await fetch(API_BASE + '/api/admin/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key })
+            });
+            if (!res.ok) throw new Error('Unauthorized');
+            const data = await res.json();
+            if (!data.success) throw new Error('Unauthorized');
+        } catch (e) {
+            redirect();
+            return;
+        }
+
+        // 验证通过，显示管理面板
+        document.getElementById('verify').style.display = 'none';
+        document.getElementById('panel').hidden = false;
+
+        // 绑定事件
+        document.getElementById('configForm').addEventListener('submit', saveConfig);
+        document.getElementById('reloadBtn').addEventListener('click', loadConfig);
+
+        // 加载当前配置
+        await loadConfig();
+    }
+
+    init();
+})();
+</script>
+</body>
+</html>

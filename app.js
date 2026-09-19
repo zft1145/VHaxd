@@ -1,16 +1,18 @@
 'use strict';
 
+// ===================== 默认配置（API 不可用时的后备） =====================
 const SITE_CONFIG = {
-    moduleUrl: 'https://plum.now61.cn/f/ywGuN/VHax_1.0.16.aPK',
+    moduleUrl: '错误',
     lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
-    lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
+    lowPatchedUrl: '错误',
     highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
-    highPatchedUrl: 'https://plum.now61.cn/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
+    highPatchedUrl: '错误',
     backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
-    backupPatchedUrl: 'https://plum.now61.cn/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk',
-    latestVersion: 'V1.0.15'
+    backupPatchedUrl: 错误',
+    latestVersion: '最新版'
 };
 
+// ===================== DOM 元素引用 =====================
 const versionDisplay = document.getElementById('v1');
 const mainPanel = document.getElementById('p1');
 const downloadOverlay = document.getElementById('o1');
@@ -25,38 +27,55 @@ const particleCanvas = document.getElementById('c1');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-const downloadData = {
-    low: {
-        title: '低版本适配端 + 框架',
-        items: [
-            { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
-            { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
-        ]
-    },
-    high: {
-        title: '高版本适配端 + 框架',
-        items: [
-            { name: 'LSPatch 0.8 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
-            { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.8', url: SITE_CONFIG.highPatchedUrl }
-        ]
-    },
-    backup: {
-        title: '高版本备用框架 + 适配端',
-        items: [
-            { name: '原子 1.8 框架', desc: '高版本备用框架', url: SITE_CONFIG.backupFrameworkUrl },
-            { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 原子1.8', url: SITE_CONFIG.backupPatchedUrl }
-        ]
-    }
-};
+// ===================== 动态下载数据（每次读取最新 SITE_CONFIG） =====================
+function getDownloadData() {
+    return {
+        low: {
+            title: '低版本适配端 + 框架',
+            items: [
+                { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
+            ]
+        },
+        high: {
+            title: '高版本适配端 + 框架',
+            items: [
+                { name: 'LSPatch 0.8 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.8', url: SITE_CONFIG.highPatchedUrl }
+            ]
+        },
+        backup: {
+            title: '高版本备用框架 + 适配端',
+            items: [
+                { name: '原子 1.8 框架', desc: '高版本备用框架', url: SITE_CONFIG.backupFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 原子1.8', url: SITE_CONFIG.backupPatchedUrl }
+            ]
+        }
+    };
+}
 
+// ===================== 从 API 拉取最新配置 =====================
+(async function fetchRemoteConfig() {
+    try {
+        const res = await fetch('/api/config', { cache: 'no-store' });
+        if (!res.ok) return;
+        const cfg = await res.json();
+        Object.assign(SITE_CONFIG, cfg);
+        versionDisplay.textContent = SITE_CONFIG.latestVersion;
+    } catch (e) {
+        // API 不可用时继续使用默认配置
+    }
+})();
+
+// ===================== 下载面板控制 =====================
 function openDownload(type) {
-    const data = downloadData[type];
+    const data = getDownloadData()[type];
     if (!data) return;
 
     downloadTitle.textContent = data.title;
     downloadItemsEl.innerHTML = '';
 
-    data.items.forEach(function(item) {
+    data.items.forEach(function (item) {
         const container = document.createElement('div');
         container.className = 'dl-item';
 
@@ -95,42 +114,42 @@ function closeDownload() {
     mainPanel.style.animation = 'pIn 0.8s cubic-bezier(0.16,1,0.3,1) forwards';
 }
 
-backBtn.addEventListener('click', function(e) {
+backBtn.addEventListener('click', function (e) {
     e.stopPropagation();
     closeDownload();
 });
 
-downloadOverlay.addEventListener('click', function(e) {
+downloadOverlay.addEventListener('click', function (e) {
     if (e.target === downloadOverlay) closeDownload();
 });
 
-document.addEventListener('keydown', function(e) {
+document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && downloadOverlay.classList.contains('on')) closeDownload();
 });
 
-// ===== 辉光球直接跟随 =====
+// ===================== 辉光球直接跟随 =====================
 function updateGlowPosition(x, y) {
     document.documentElement.style.setProperty('--s', x + 'px');
     document.documentElement.style.setProperty('--t', y + 'px');
 }
 
-window.addEventListener('mousemove', function(e) {
+window.addEventListener('mousemove', function (e) {
     updateGlowPosition(e.clientX, e.clientY);
 }, { passive: true });
 
-window.addEventListener('touchmove', function(e) {
+window.addEventListener('touchmove', function (e) {
     if (e.touches.length > 0) {
         updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
     }
 }, { passive: true });
 
-// ===== 署名区域动态创建 =====
+// ===================== 署名区域动态创建 =====================
 const footerBar = document.createElement('div');
 footerBar.className = 'fb-x';
 footerBar.textContent = 'by 代理ZFT1145';
 document.body.appendChild(footerBar);
 
-// ===== 长按彩蛋 =====
+// ===================== 长按彩蛋 =====================
 let longPressTimer = null;
 let pressStartX = 0;
 let pressStartY = 0;
@@ -152,7 +171,7 @@ function createEggLayer() {
 function showEasterEgg() {
     if (downloadOverlay.classList.contains('on')) return;
     const eggLayer = createEggLayer();
-    setTimeout(function() {
+    setTimeout(function () {
         eggLayer.remove();
     }, 2000);
 }
@@ -176,7 +195,7 @@ function startLongPress(e) {
         pressStartX = e.clientX;
         pressStartY = e.clientY;
     }
-    longPressTimer = setTimeout(function() {
+    longPressTimer = setTimeout(function () {
         if (isPressing) showEasterEgg();
         cancelLongPress();
     }, 1000);
@@ -208,13 +227,13 @@ footerBar.addEventListener('mousemove', moveLongPress);
 footerBar.addEventListener('mouseup', cancelLongPress);
 footerBar.addEventListener('mouseleave', cancelLongPress);
 
-// ===== 卡片滑动描边 =====
+// ===================== 卡片滑动描边 =====================
 function getHoverableCards() {
     return Array.from(document.querySelectorAll('.opt-x, .dl-item'));
 }
 
 function clearAllHoverEffects() {
-    getHoverableCards().forEach(function(card) {
+    getHoverableCards().forEach(function (card) {
         card.classList.remove('hv');
     });
 }
@@ -224,7 +243,7 @@ function isPointInElement(el, x, y) {
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
-document.addEventListener('touchmove', function(e) {
+document.addEventListener('touchmove', function (e) {
     if (!e.touches || e.touches.length === 0) return;
     const touch = e.touches[0];
     const x = touch.clientX;
@@ -244,24 +263,24 @@ document.addEventListener('touchmove', function(e) {
     }
 }, { passive: true });
 
-document.addEventListener('touchend', function() {
+document.addEventListener('touchend', function () {
     setTimeout(clearAllHoverEffects, 400);
 }, { passive: true });
 
-// ===== 一级卡片交互 =====
+// ===================== 一级卡片交互 =====================
 const oneLevelCards = Array.from(document.querySelectorAll('.opt-x'));
 let lastTouchHandledTimestamp = 0;
 let isTouching = false;
 let touchStartX = 0;
 let touchStartY = 0;
 
-oneLevelCards.forEach(function(card) {
+oneLevelCards.forEach(function (card) {
     const type = card.dataset.type;
     if (!type) return;
 
     function handleActivate() {
         card.classList.add('prs');
-        setTimeout(function() {
+        setTimeout(function () {
             card.classList.remove('prs');
             if (type === 'module') {
                 window.open(SITE_CONFIG.moduleUrl, '_blank', 'noopener');
@@ -271,7 +290,7 @@ oneLevelCards.forEach(function(card) {
         }, 180);
     }
 
-    card.addEventListener('touchstart', function(e) {
+    card.addEventListener('touchstart', function (e) {
         if (downloadOverlay.classList.contains('on')) return;
         isTouching = true;
         if (e.touches.length > 0) {
@@ -281,7 +300,7 @@ oneLevelCards.forEach(function(card) {
         card.classList.add('prs');
     }, { passive: true });
 
-    card.addEventListener('touchmove', function(e) {
+    card.addEventListener('touchmove', function (e) {
         if (!isTouching || downloadOverlay.classList.contains('on')) return;
         if (e.touches.length > 0) {
             const dx = e.touches[0].clientX - touchStartX;
@@ -290,7 +309,7 @@ oneLevelCards.forEach(function(card) {
         }
     }, { passive: true });
 
-    card.addEventListener('touchend', function(e) {
+    card.addEventListener('touchend', function (e) {
         if (downloadOverlay.classList.contains('on')) {
             isTouching = false;
             card.classList.remove('prs');
@@ -305,23 +324,23 @@ oneLevelCards.forEach(function(card) {
         isTouching = false;
     }, { passive: true });
 
-    card.addEventListener('touchcancel', function() {
+    card.addEventListener('touchcancel', function () {
         isTouching = false;
         card.classList.remove('prs');
     }, { passive: true });
 
-    card.addEventListener('mousedown', function() {
+    card.addEventListener('mousedown', function () {
         if (downloadOverlay.classList.contains('on')) return;
         card.classList.add('prs');
     });
-    card.addEventListener('mouseup', function() {
+    card.addEventListener('mouseup', function () {
         card.classList.remove('prs');
     });
-    card.addEventListener('mouseleave', function() {
+    card.addEventListener('mouseleave', function () {
         card.classList.remove('hv');
         card.classList.remove('prs');
     });
-    card.addEventListener('click', function(e) {
+    card.addEventListener('click', function (e) {
         if (downloadOverlay.classList.contains('on')) return;
         e.stopPropagation();
         if (Date.now() - lastTouchHandledTimestamp < 300) return;
@@ -329,7 +348,7 @@ oneLevelCards.forEach(function(card) {
     });
 });
 
-// ===== 设备检测 =====
+// ===================== 设备检测 =====================
 (function detectDevice() {
     const ua = navigator.userAgent || '';
     const isMacOS = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod|iOS/i.test(ua);
@@ -375,7 +394,7 @@ oneLevelCards.forEach(function(card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
-// ===== 粒子动画（无连线，优化性能） =====
+// ===================== 粒子动画（无连线） =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -402,10 +421,7 @@ oneLevelCards.forEach(function(card) {
                 y: rect.top + Math.random() * rect.height,
                 r: Math.random() * 2 + 0.5,
                 vx: (Math.random() - 0.5) * 0.4,
-                vy: (Math.random() - 0.5) * 0.4,
-                hue: Math.random() * 360,
-                saturation: 70 + Math.random() * 30,
-                lightness: 60 + Math.random() * 30
+                vy: (Math.random() - 0.5) * 0.4
             });
         }
     }
@@ -421,7 +437,7 @@ oneLevelCards.forEach(function(card) {
         const bottom = rect.top + rect.height;
 
         ctx.beginPath();
-        particles.forEach(function(p) {
+        particles.forEach(function (p) {
             p.x += p.vx;
             p.y += p.vy;
             if (p.x < left) p.x = right;
@@ -451,7 +467,7 @@ oneLevelCards.forEach(function(card) {
         }
     }
 
-    setTimeout(function() {
+    setTimeout(function () {
         if (!initialized) {
             spawnParticles();
             initialized = true;
@@ -460,14 +476,14 @@ oneLevelCards.forEach(function(card) {
     }, 700);
 
     let resizeTimeout;
-    window.addEventListener('resize', function() {
+    window.addEventListener('resize', function () {
         clearTimeout(resizeTimeout);
-        resizeTimeout = setTimeout(function() {
+        resizeTimeout = setTimeout(function () {
             if (initialized) spawnParticles();
         }, 200);
     }, { passive: true });
 
-    document.addEventListener('visibilitychange', function() {
+    document.addEventListener('visibilitychange', function () {
         if (document.hidden) stopAnimation();
         else startAnimation();
     });
