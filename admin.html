@@ -85,10 +85,7 @@
             transition: all 0.2s ease;
             font-family: inherit;
         }
-        button:hover {
-            background: var(--accent-bright);
-            box-shadow: 0 0 20px rgba(47, 143, 255, 0.4);
-        }
+        button:hover { background: var(--accent-bright); box-shadow: 0 0 20px rgba(47, 143, 255, 0.4); }
         button:active { transform: scale(0.97); }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
         .toast {
@@ -136,11 +133,7 @@
             background-clip: text;
             -webkit-text-fill-color: transparent;
         }
-        #loginBox .hint {
-            font-size: 12px;
-            color: var(--text-dim);
-            margin-bottom: 20px;
-        }
+        #loginBox .hint { font-size: 12px; color: var(--text-dim); margin-bottom: 20px; }
         .remember-row {
             display: flex;
             align-items: center;
@@ -164,8 +157,7 @@
             min-height: 16px;
             text-align: center;
         }
-        #panel[hidden] { display: none; }
-        #loginBox[hidden] { display: none; }
+        #panel[hidden], #loginBox[hidden], #loading[hidden] { display: none; }
 
         #loading {
             position: fixed;
@@ -178,9 +170,7 @@
             color: var(--text-dim);
             z-index: 10;
         }
-        #loading[hidden] { display: none; }
 
-        /* 模式切换 */
         .mode-switch {
             display: flex;
             gap: 8px;
@@ -203,24 +193,24 @@
             font-weight: 500;
         }
         .mode-switch input[type="radio"] { display: none; }
-        .mode-switch input[type="radio"]:checked + span {
-            color: #fff;
-        }
         .mode-switch label:has(input:checked) {
             background: var(--accent);
             color: #fff;
             box-shadow: 0 0 12px rgba(47, 143, 255, 0.4);
         }
-        .field-hint {
+        .preview-box {
+            margin-top: 10px;
+            padding: 10px 12px;
+            background: #081424;
+            border: 1px dashed var(--border);
+            border-radius: 8px;
             font-size: 11px;
             color: var(--text-dim);
-            margin-top: 6px;
             font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
             word-break: break-all;
+            line-height: 1.5;
         }
-        .field-hint .accent {
-            color: var(--accent-bright);
-        }
+        .preview-box .accent { color: var(--accent-bright); font-weight: 600; }
     </style>
 </head>
 <body>
@@ -255,16 +245,16 @@
     <form id="configForm">
         <div class="card">
             <div class="field">
-                <label for="latestVersion">最新版本号</label>
+                <label for="latestVersion">最新版本号（显示用，例如 V1.0.15）</label>
                 <input type="text" id="latestVersion" placeholder="V1.0.15" required>
             </div>
 
             <div class="field">
-                <label>VHax 模块下载链接</label>
+                <label>VHax 模块下载链接模式</label>
                 <div class="mode-switch">
                     <label>
                         <input type="radio" name="moduleMode" value="version" id="modeVersion">
-                        <span>版本号模式</span>
+                        <span>版本号模式（自动生成）</span>
                     </label>
                     <label>
                         <input type="radio" name="moduleMode" value="url" id="modeUrl">
@@ -273,9 +263,8 @@
                 </div>
 
                 <div id="moduleVersionBlock">
-                    <input type="text" id="moduleUrl" placeholder="例如 1.0.15" autocomplete="off">
-                    <div class="field-hint">
-                        实际链接：<span class="accent" id="urlPreview">https://plum.now61.cn/f/L6MUy/VHax_1.0.15.apk</span>
+                    <div class="preview-box">
+                        实际下载链接：<span class="accent" id="urlPreview">https://plum.now61.cn/f/L6MUy/VHax_1.0.15.apk</span>
                     </div>
                 </div>
 
@@ -337,8 +326,6 @@
     const API_BASE = 'https://vhaxt.zft1145.top';
     const LS_KEY = 'vhax_admin_key_persist';
     const SS_KEY = 'vhax_admin_key_temp';
-
-    // VHax 版本号模式的基础路径
     const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
 
     const loadingEl = document.getElementById('loading');
@@ -354,9 +341,9 @@
     const modeUrl = document.getElementById('modeUrl');
     const moduleVersionBlock = document.getElementById('moduleVersionBlock');
     const moduleUrlBlock = document.getElementById('moduleUrlBlock');
-    const moduleUrlInput = document.getElementById('moduleUrl');      // 版本号输入
-    const moduleUrlRawInput = document.getElementById('moduleUrlRaw'); // URL 输入
+    const moduleUrlRawInput = document.getElementById('moduleUrlRaw');
     const urlPreview = document.getElementById('urlPreview');
+    const latestVersionInput = document.getElementById('latestVersion');
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -369,9 +356,7 @@
         toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2500);
     }
 
-    // 除 moduleUrl 外的其他字段
     const OTHER_FIELDS = [
-        'latestVersion',
         'lowFrameworkUrl', 'lowPatchedUrl',
         'highFrameworkUrl', 'highPatchedUrl',
         'backupFrameworkUrl', 'backupPatchedUrl'
@@ -380,12 +365,9 @@
     // ===== 密钥存取 =====
     function getStoredKey() {
         try {
-            return localStorage.getItem(LS_KEY)
-                || sessionStorage.getItem(SS_KEY)
-                || '';
+            return localStorage.getItem(LS_KEY) || sessionStorage.getItem(SS_KEY) || '';
         } catch (e) { return ''; }
     }
-
     function setStoredKey(key, persist) {
         try {
             localStorage.removeItem(LS_KEY);
@@ -395,7 +377,6 @@
             else sessionStorage.setItem(SS_KEY, key);
         } catch (e) {}
     }
-
     function clearStoredKey() {
         try {
             localStorage.removeItem(LS_KEY);
@@ -407,7 +388,6 @@
     function getMode() {
         return modeVersion.checked ? 'version' : 'url';
     }
-
     function setMode(mode) {
         if (mode === 'url') {
             modeUrl.checked = true;
@@ -420,15 +400,14 @@
         }
         updateUrlPreview();
     }
-
     function updateUrlPreview() {
-        const v = moduleUrlInput.value.trim() || '1.0.15';
+        const v = (latestVersionInput.value || 'V1.0.15').replace(/^V/i, '');
         urlPreview.textContent = MODULE_VERSION_BASE + v + '.apk';
     }
 
     modeVersion.addEventListener('change', function () { setMode('version'); });
     modeUrl.addEventListener('change', function () { setMode('url'); });
-    moduleUrlInput.addEventListener('input', updateUrlPreview);
+    latestVersionInput.addEventListener('input', updateUrlPreview);
 
     // ===== 验证 =====
     function verifyKey(key) {
@@ -453,22 +432,20 @@
                 return res.json();
             })
             .then(function (cfg) {
-                // 普通字段
+                latestVersionInput.value = cfg.latestVersion || '';
+
                 OTHER_FIELDS.forEach(function (f) {
                     const el = document.getElementById(f);
                     if (el) el.value = cfg[f] || '';
                 });
 
-                // 模式
                 const mode = cfg.moduleMode === 'url' ? 'url' : 'version';
                 setMode(mode);
 
-                // moduleUrl 根据模式填到对应输入框
-                if (mode === 'version') {
-                    moduleUrlInput.value = cfg.moduleUrl || '';
-                    updateUrlPreview();
-                } else {
+                if (mode === 'url') {
                     moduleUrlRawInput.value = cfg.moduleUrl || '';
+                } else {
+                    updateUrlPreview();
                 }
             })
             .catch(function (e) {
@@ -483,25 +460,19 @@
         if (!key) { showLogin(); return; }
 
         const mode = getMode();
-        let moduleUrlValue = '';
+        const latestVersion = latestVersionInput.value.trim();
 
-        if (mode === 'version') {
-            const v = moduleUrlInput.value.trim();
-            if (!v) {
-                toast('请填写版本号', 'error');
-                moduleUrlInput.focus();
-                return;
-            }
-            if (!/^[A-Za-z0-9._-]+$/.test(v)) {
-                toast('版本号只能含字母、数字、点、横杠', 'error');
-                moduleUrlInput.focus();
-                return;
-            }
-            moduleUrlValue = v;
-        } else {
+        if (!latestVersion) {
+            toast('请填写版本号', 'error');
+            latestVersionInput.focus();
+            return;
+        }
+
+        let moduleUrlValue = '';
+        if (mode === 'url') {
             const u = moduleUrlRawInput.value.trim();
             if (!u) {
-                toast('请填写完整链接', 'error');
+                toast('请填写自定义链接', 'error');
                 moduleUrlRawInput.focus();
                 return;
             }
@@ -514,6 +485,7 @@
         }
 
         const payload = {
+            latestVersion: latestVersion,
             moduleMode: mode,
             moduleUrl: moduleUrlValue
         };
@@ -563,7 +535,6 @@
         });
     }
 
-    // ===== 界面切换 =====
     function showLogin() {
         loadingEl.hidden = true;
         panelEl.hidden = true;
@@ -611,32 +582,21 @@
         showLogin();
     }
 
-    // ===== 事件 =====
     loginBtn.addEventListener('click', doLogin);
     keyInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            doLogin();
-        }
+        if (e.key === 'Enter') { e.preventDefault(); doLogin(); }
     });
     logoutBtn.addEventListener('click', doLogout);
     document.getElementById('configForm').addEventListener('submit', saveConfig);
     document.getElementById('reloadBtn').addEventListener('click', loadConfig);
 
-    // ===== 初始化 =====
     (function init() {
         updateUrlPreview();
         const storedKey = getStoredKey();
-        if (!storedKey) {
-            showLogin();
-            return;
-        }
+        if (!storedKey) { showLogin(); return; }
         verifyKey(storedKey)
             .then(function () { showPanel(); })
-            .catch(function () {
-                clearStoredKey();
-                showLogin();
-            });
+            .catch(function () { clearStoredKey(); showLogin(); });
     })();
 })();
 </script>
