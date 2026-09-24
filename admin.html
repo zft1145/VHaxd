@@ -179,6 +179,48 @@
             z-index: 10;
         }
         #loading[hidden] { display: none; }
+
+        /* 模式切换 */
+        .mode-switch {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+            background: #081424;
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .mode-switch label {
+            flex: 1;
+            margin: 0;
+            text-align: center;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-dim);
+            transition: all 0.2s ease;
+            font-weight: 500;
+        }
+        .mode-switch input[type="radio"] { display: none; }
+        .mode-switch input[type="radio"]:checked + span {
+            color: #fff;
+        }
+        .mode-switch label:has(input:checked) {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 12px rgba(47, 143, 255, 0.4);
+        }
+        .field-hint {
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-top: 6px;
+            font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+            word-break: break-all;
+        }
+        .field-hint .accent {
+            color: var(--accent-bright);
+        }
     </style>
 </head>
 <body>
@@ -216,9 +258,30 @@
                 <label for="latestVersion">最新版本号</label>
                 <input type="text" id="latestVersion" placeholder="V1.0.15" required>
             </div>
+
             <div class="field">
-                <label for="moduleUrl">VHax 模块下载链接</label>
-                <input type="url" id="moduleUrl" placeholder="https://..." required>
+                <label>VHax 模块下载链接</label>
+                <div class="mode-switch">
+                    <label>
+                        <input type="radio" name="moduleMode" value="version" id="modeVersion">
+                        <span>版本号模式</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="moduleMode" value="url" id="modeUrl">
+                        <span>自定义链接</span>
+                    </label>
+                </div>
+
+                <div id="moduleVersionBlock">
+                    <input type="text" id="moduleUrl" placeholder="例如 1.0.15" autocomplete="off">
+                    <div class="field-hint">
+                        实际链接：<span class="accent" id="urlPreview">https://plum.now61.cn/f/L6MUy/VHax_1.0.15.apk</span>
+                    </div>
+                </div>
+
+                <div id="moduleUrlBlock" hidden>
+                    <input type="url" id="moduleUrlRaw" placeholder="https://...">
+                </div>
             </div>
         </div>
 
@@ -272,10 +335,11 @@
     'use strict';
 
     const API_BASE = 'https://vhaxt.zft1145.top';
+    const LS_KEY = 'vhax_admin_key_persist';
+    const SS_KEY = 'vhax_admin_key_temp';
 
-    // 记住登录的存储键
-    const LS_KEY = 'vhax_admin_key_persist';   // localStorage：永久
-    const SS_KEY = 'vhax_admin_key_temp';      // sessionStorage：关标签页即失效
+    // VHax 版本号模式的基础路径
+    const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
 
     const loadingEl = document.getElementById('loading');
     const loginBox = document.getElementById('loginBox');
@@ -285,6 +349,14 @@
     const loginError = document.getElementById('loginError');
     const logoutBtn = document.getElementById('logoutBtn');
     const rememberChk = document.getElementById('rememberChk');
+
+    const modeVersion = document.getElementById('modeVersion');
+    const modeUrl = document.getElementById('modeUrl');
+    const moduleVersionBlock = document.getElementById('moduleVersionBlock');
+    const moduleUrlBlock = document.getElementById('moduleUrlBlock');
+    const moduleUrlInput = document.getElementById('moduleUrl');      // 版本号输入
+    const moduleUrlRawInput = document.getElementById('moduleUrlRaw'); // URL 输入
+    const urlPreview = document.getElementById('urlPreview');
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -297,8 +369,9 @@
         toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2500);
     }
 
-    const FIELDS = [
-        'latestVersion', 'moduleUrl',
+    // 除 moduleUrl 外的其他字段
+    const OTHER_FIELDS = [
+        'latestVersion',
         'lowFrameworkUrl', 'lowPatchedUrl',
         'highFrameworkUrl', 'highPatchedUrl',
         'backupFrameworkUrl', 'backupPatchedUrl'
@@ -318,11 +391,8 @@
             localStorage.removeItem(LS_KEY);
             sessionStorage.removeItem(SS_KEY);
             if (!key) return;
-            if (persist) {
-                localStorage.setItem(LS_KEY, key);
-            } else {
-                sessionStorage.setItem(SS_KEY, key);
-            }
+            if (persist) localStorage.setItem(LS_KEY, key);
+            else sessionStorage.setItem(SS_KEY, key);
         } catch (e) {}
     }
 
@@ -332,6 +402,33 @@
             sessionStorage.removeItem(SS_KEY);
         } catch (e) {}
     }
+
+    // ===== 模式切换 =====
+    function getMode() {
+        return modeVersion.checked ? 'version' : 'url';
+    }
+
+    function setMode(mode) {
+        if (mode === 'url') {
+            modeUrl.checked = true;
+            moduleVersionBlock.hidden = true;
+            moduleUrlBlock.hidden = false;
+        } else {
+            modeVersion.checked = true;
+            moduleVersionBlock.hidden = false;
+            moduleUrlBlock.hidden = true;
+        }
+        updateUrlPreview();
+    }
+
+    function updateUrlPreview() {
+        const v = moduleUrlInput.value.trim() || '1.0.15';
+        urlPreview.textContent = MODULE_VERSION_BASE + v + '.apk';
+    }
+
+    modeVersion.addEventListener('change', function () { setMode('version'); });
+    modeUrl.addEventListener('change', function () { setMode('url'); });
+    moduleUrlInput.addEventListener('input', updateUrlPreview);
 
     // ===== 验证 =====
     function verifyKey(key) {
@@ -348,7 +445,7 @@
         });
     }
 
-    // ===== 配置加载/保存 =====
+    // ===== 加载配置 =====
     function loadConfig() {
         return fetch(API_BASE + '/api/config', { cache: 'no-store' })
             .then(function (res) {
@@ -356,24 +453,73 @@
                 return res.json();
             })
             .then(function (cfg) {
-                FIELDS.forEach(function (f) {
+                // 普通字段
+                OTHER_FIELDS.forEach(function (f) {
                     const el = document.getElementById(f);
                     if (el) el.value = cfg[f] || '';
                 });
+
+                // 模式
+                const mode = cfg.moduleMode === 'url' ? 'url' : 'version';
+                setMode(mode);
+
+                // moduleUrl 根据模式填到对应输入框
+                if (mode === 'version') {
+                    moduleUrlInput.value = cfg.moduleUrl || '';
+                    updateUrlPreview();
+                } else {
+                    moduleUrlRawInput.value = cfg.moduleUrl || '';
+                }
             })
             .catch(function (e) {
                 toast('加载配置失败: ' + e.message, 'error');
             });
     }
 
+    // ===== 保存配置 =====
     function saveConfig(e) {
         e.preventDefault();
         const key = getStoredKey();
         if (!key) { showLogin(); return; }
 
-        const payload = {};
-        for (let i = 0; i < FIELDS.length; i++) {
-            const f = FIELDS[i];
+        const mode = getMode();
+        let moduleUrlValue = '';
+
+        if (mode === 'version') {
+            const v = moduleUrlInput.value.trim();
+            if (!v) {
+                toast('请填写版本号', 'error');
+                moduleUrlInput.focus();
+                return;
+            }
+            if (!/^[A-Za-z0-9._-]+$/.test(v)) {
+                toast('版本号只能含字母、数字、点、横杠', 'error');
+                moduleUrlInput.focus();
+                return;
+            }
+            moduleUrlValue = v;
+        } else {
+            const u = moduleUrlRawInput.value.trim();
+            if (!u) {
+                toast('请填写完整链接', 'error');
+                moduleUrlRawInput.focus();
+                return;
+            }
+            if (!/^https?:\/\//i.test(u)) {
+                toast('链接必须以 http:// 或 https:// 开头', 'error');
+                moduleUrlRawInput.focus();
+                return;
+            }
+            moduleUrlValue = u;
+        }
+
+        const payload = {
+            moduleMode: mode,
+            moduleUrl: moduleUrlValue
+        };
+
+        for (let i = 0; i < OTHER_FIELDS.length; i++) {
+            const f = OTHER_FIELDS[i];
             const el = document.getElementById(f);
             const val = el.value.trim();
             if (!val) {
@@ -440,7 +586,6 @@
             loginError.textContent = '请输入密钥';
             return;
         }
-
         loginError.textContent = '';
         loginBtn.disabled = true;
         loginBtn.textContent = '验证中...';
@@ -480,6 +625,7 @@
 
     // ===== 初始化 =====
     (function init() {
+        updateUrlPreview();
         const storedKey = getStoredKey();
         if (!storedKey) {
             showLogin();
