@@ -1,7 +1,12 @@
 'use strict';
 
+// ===================== API 地址 =====================
 const API_BASE = 'https://vhaxt.zft1145.top';
 
+// VHax 版本号模式的基础路径
+const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
+
+// ===================== 全局配置 =====================
 const SITE_CONFIG = {
     latestVersion: '加载中...',
     moduleMode: 'version',
@@ -14,100 +19,90 @@ const SITE_CONFIG = {
     backupPatchedUrl: ''
 };
 
-// VHax 版本号模式的基础路径
-const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
+// ===================== DOM 元素引用 =====================
+const versionDisplay = document.getElementById('v1');
+const mainPanel = document.getElementById('p1');
+const downloadOverlay = document.getElementById('o1');
+const downloadTitle = document.getElementById('o3');
+const downloadItemsEl = document.getElementById('o4');
+const backBtn = document.getElementById('b1');
+const globalGlow = document.getElementById('g1');
+const detectResultEl = document.getElementById('d1');
+const cardLow = document.getElementById('c2');
+const cardHigh = document.getElementById('c3');
+const particleCanvas = document.getElementById('c1');
 
-// 根据模式返回实际的模块下载链接
-// 版本号模式：从 latestVersion 派生（去掉前导 V）
-// 自定义模式：直接用 moduleUrl
+versionDisplay.textContent = SITE_CONFIG.latestVersion;
+
+// ===================== 模块下载链接生成 =====================
 function getModuleUrl() {
     if (SITE_CONFIG.moduleMode === 'url') {
         return SITE_CONFIG.moduleUrl || '';
     }
     const ver = (SITE_CONFIG.latestVersion || '').replace(/^V/i, '');
+    if (!ver || ver === '加载中...') return '';
     return MODULE_VERSION_BASE + ver + '.apk';
 }
 
-// 可靠的跳转方式（避免移动端 window.open 被拦截 → about:blank）
-function openUrl(url) {
+// 把 module 卡片的 href 设为真实下载链接（浏览器原生跳转）
+function updateModuleCardHref() {
+    const url = getModuleUrl();
     if (!url) return;
-    var a = document.createElement('a');
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() {
-        if (a.parentNode) a.parentNode.removeChild(a);
-    }, 100);
+    const cards = document.querySelectorAll('.opt-x[data-type="module"]');
+    for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        card.setAttribute('href', url);
+        card.setAttribute('target', '_blank');
+        card.setAttribute('rel', 'noopener noreferrer');
+    }
 }
 
+// ===================== 下载数据 =====================
 function getDownloadData() {
     return {
         low: {
             title: '低版本适配端 + 框架',
-            items: [{
-                    name: 'LSPatch 0.6 框架',
-                    desc: '低版本安卓框架',
-                    url: SITE_CONFIG.lowFrameworkUrl
-                },
-                {
-                    name: '修补后的适配端',
-                    desc: '我的世界3.9.5 精简修补 LSPatch0.6',
-                    url: SITE_CONFIG.lowPatchedUrl
-                }
+            items: [
+                { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
             ]
         },
         high: {
             title: '高版本适配端 + 框架',
-            items: [{
-                    name: 'LSPatch 0.8 框架',
-                    desc: '高版本安卓框架',
-                    url: SITE_CONFIG.highFrameworkUrl
-                },
-                {
-                    name: '修补后的适配端',
-                    desc: '我的世界3.9.5 精简修补 LSPatch0.8',
-                    url: SITE_CONFIG.highPatchedUrl
-                }
+            items: [
+                { name: 'LSPatch 0.8 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.8', url: SITE_CONFIG.highPatchedUrl }
             ]
         },
         backup: {
             title: '高版本备用框架 + 适配端',
-            items: [{
-                    name: '原子 1.8 框架',
-                    desc: '高版本备用框架',
-                    url: SITE_CONFIG.backupFrameworkUrl
-                },
-                {
-                    name: '修补后的适配端',
-                    desc: '我的世界3.9.5 精简修补 原子1.8',
-                    url: SITE_CONFIG.backupPatchedUrl
-                }
+            items: [
+                { name: '原子 1.8 框架', desc: '高版本备用框架', url: SITE_CONFIG.backupFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 原子1.8', url: SITE_CONFIG.backupPatchedUrl }
             ]
         }
     };
 }
 
+// ===================== 从 Worker API 拉取配置 =====================
 function fetchRemoteConfig() {
-    return fetch(API_BASE + '/api/config', {
-            cache: 'no-store'
-        })
-        .then(function(res) {
+    return fetch(API_BASE + '/api/config', { cache: 'no-store' })
+        .then(function (res) {
             if (!res.ok) throw new Error('HTTP ' + res.status);
             return res.json();
         })
-        .then(function(cfg) {
+        .then(function (cfg) {
             Object.assign(SITE_CONFIG, cfg);
             versionDisplay.textContent = SITE_CONFIG.latestVersion;
+            updateModuleCardHref();
         })
-        .catch(function(e) {
+        .catch(function (e) {
             console.warn('配置加载失败', e);
             versionDisplay.textContent = '加载失败';
         });
 }
 
+// ===================== 下载面板控制 =====================
 function openDownload(type) {
     const data = getDownloadData()[type];
     if (!data) return;
@@ -115,7 +110,7 @@ function openDownload(type) {
     downloadTitle.textContent = data.title;
     downloadItemsEl.innerHTML = '';
 
-    data.items.forEach(function(item) {
+    data.items.forEach(function (item) {
         const container = document.createElement('div');
         container.className = 'dl-item';
 
@@ -154,43 +149,42 @@ function closeDownload() {
     mainPanel.style.animation = 'pIn 0.8s cubic-bezier(0.16,1,0.3,1) forwards';
 }
 
-backBtn.addEventListener('click', function(e) {
+backBtn.addEventListener('click', function (e) {
     e.stopPropagation();
     closeDownload();
 });
 
-downloadOverlay.addEventListener('click', function(e) {
+downloadOverlay.addEventListener('click', function (e) {
     if (e.target === downloadOverlay) closeDownload();
 });
 
-document.addEventListener('keydown', function(e) {
+document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && downloadOverlay.classList.contains('on')) closeDownload();
 });
 
+// ===================== 辉光球 =====================
 function updateGlowPosition(x, y) {
     document.documentElement.style.setProperty('--s', x + 'px');
     document.documentElement.style.setProperty('--t', y + 'px');
 }
 
-window.addEventListener('mousemove', function(e) {
+window.addEventListener('mousemove', function (e) {
     updateGlowPosition(e.clientX, e.clientY);
-}, {
-    passive: true
-});
+}, { passive: true });
 
-window.addEventListener('touchmove', function(e) {
+window.addEventListener('touchmove', function (e) {
     if (e.touches.length > 0) {
         updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
     }
-}, {
-    passive: true
-});
+}, { passive: true });
 
+// ===================== 署名 =====================
 const footerBar = document.createElement('div');
 footerBar.className = 'fb-x';
 footerBar.textContent = 'by 代理ZFT1145';
 document.body.appendChild(footerBar);
 
+// ===================== 彩蛋 =====================
 let longPressTimer = null;
 let pressStartX = 0;
 let pressStartY = 0;
@@ -212,9 +206,7 @@ function createEggLayer() {
 function showEasterEgg() {
     if (downloadOverlay.classList.contains('on')) return;
     const eggLayer = createEggLayer();
-    setTimeout(function() {
-        eggLayer.remove();
-    }, 2000);
+    setTimeout(function () { eggLayer.remove(); }, 2000);
 }
 
 function cancelLongPress() {
@@ -236,7 +228,7 @@ function startLongPress(e) {
         pressStartX = e.clientX;
         pressStartY = e.clientY;
     }
-    longPressTimer = setTimeout(function() {
+    longPressTimer = setTimeout(function () {
         if (isPressing) showEasterEgg();
         cancelLongPress();
     }, 1000);
@@ -259,29 +251,22 @@ function moveLongPress(e) {
     }
 }
 
-footerBar.addEventListener('touchstart', startLongPress, {
-    passive: true
-});
-footerBar.addEventListener('touchmove', moveLongPress, {
-    passive: true
-});
-footerBar.addEventListener('touchend', cancelLongPress, {
-    passive: true
-});
-footerBar.addEventListener('touchcancel', cancelLongPress, {
-    passive: true
-});
+footerBar.addEventListener('touchstart', startLongPress, { passive: true });
+footerBar.addEventListener('touchmove', moveLongPress, { passive: true });
+footerBar.addEventListener('touchend', cancelLongPress, { passive: true });
+footerBar.addEventListener('touchcancel', cancelLongPress, { passive: true });
 footerBar.addEventListener('mousedown', startLongPress);
 footerBar.addEventListener('mousemove', moveLongPress);
 footerBar.addEventListener('mouseup', cancelLongPress);
 footerBar.addEventListener('mouseleave', cancelLongPress);
 
+// ===================== 卡片滑动描边 =====================
 function getHoverableCards() {
     return Array.from(document.querySelectorAll('.opt-x, .dl-item'));
 }
 
 function clearAllHoverEffects() {
-    getHoverableCards().forEach(function(card) {
+    getHoverableCards().forEach(function (card) {
         card.classList.remove('hv');
     });
 }
@@ -291,7 +276,7 @@ function isPointInElement(el, x, y) {
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
-document.addEventListener('touchmove', function(e) {
+document.addEventListener('touchmove', function (e) {
     if (!e.touches || e.touches.length === 0) return;
     const touch = e.touches[0];
     const x = touch.clientX;
@@ -309,41 +294,73 @@ document.addEventListener('touchmove', function(e) {
         clearAllHoverEffects();
         if (hovered) hovered.classList.add('hv');
     }
-}, {
-    passive: true
-});
+}, { passive: true });
 
-document.addEventListener('touchend', function() {
+document.addEventListener('touchend', function () {
     setTimeout(clearAllHoverEffects, 400);
-}, {
-    passive: true
-});
+}, { passive: true });
 
+// ===================== 一级卡片交互 =====================
 const oneLevelCards = Array.from(document.querySelectorAll('.opt-x'));
 let lastTouchHandledTimestamp = 0;
 let isTouching = false;
 let touchStartX = 0;
 let touchStartY = 0;
 
-oneLevelCards.forEach(function(card) {
+oneLevelCards.forEach(function (card) {
     const type = card.dataset.type;
     if (!type) return;
 
+    // ============ module 类型：靠 <a href> 原生跳转 ============
+    if (type === 'module') {
+        // 只做视觉反馈，跳转交给浏览器处理 href
+        card.addEventListener('touchstart', function () {
+            if (downloadOverlay.classList.contains('on')) return;
+            card.classList.add('prs');
+        }, { passive: true });
+        card.addEventListener('touchend', function () {
+            setTimeout(function () {
+                card.classList.remove('prs');
+            }, 200);
+        }, { passive: true });
+        card.addEventListener('touchcancel', function () {
+            card.classList.remove('prs');
+        }, { passive: true });
+        card.addEventListener('mousedown', function () {
+            if (downloadOverlay.classList.contains('on')) return;
+            card.classList.add('prs');
+        });
+        card.addEventListener('mouseup', function () {
+            card.classList.remove('prs');
+        });
+        card.addEventListener('mouseleave', function () {
+            card.classList.remove('hv');
+            card.classList.remove('prs');
+        });
+        // 兜底：如果 href 还没设置好（API 未加载），阻止跳到 "#"
+        card.addEventListener('click', function (e) {
+            if (downloadOverlay.classList.contains('on')) {
+                e.preventDefault();
+                return;
+            }
+            const href = card.getAttribute('href');
+            if (!href || href === '#' || href.indexOf('http') !== 0) {
+                e.preventDefault();
+            }
+        });
+        return;
+    }
+
+    // ============ 其他类型：打开下载面板 ============
     function handleActivate() {
         card.classList.add('prs');
-        // 模块下载：在用户手势同步上下文中立即触发，避免被浏览器拦截
-        if (type === 'module') {
-            openUrl(getModuleUrl());
-        }
-        setTimeout(function() {
+        setTimeout(function () {
             card.classList.remove('prs');
-            if (type !== 'module') {
-                openDownload(type);
-            }
+            openDownload(type);
         }, 180);
     }
 
-    card.addEventListener('touchstart', function(e) {
+    card.addEventListener('touchstart', function (e) {
         if (downloadOverlay.classList.contains('on')) return;
         isTouching = true;
         if (e.touches.length > 0) {
@@ -351,22 +368,18 @@ oneLevelCards.forEach(function(card) {
             touchStartY = e.touches[0].clientY;
         }
         card.classList.add('prs');
-    }, {
-        passive: true
-    });
+    }, { passive: true });
 
-    card.addEventListener('touchmove', function(e) {
+    card.addEventListener('touchmove', function (e) {
         if (!isTouching || downloadOverlay.classList.contains('on')) return;
         if (e.touches.length > 0) {
             const dx = e.touches[0].clientX - touchStartX;
             const dy = e.touches[0].clientY - touchStartY;
             if (dx * dx + dy * dy > 100) card.classList.remove('prs');
         }
-    }, {
-        passive: true
-    });
+    }, { passive: true });
 
-    card.addEventListener('touchend', function(e) {
+    card.addEventListener('touchend', function (e) {
         if (downloadOverlay.classList.contains('on')) {
             isTouching = false;
             card.classList.remove('prs');
@@ -379,29 +392,27 @@ oneLevelCards.forEach(function(card) {
             handleActivate();
         }
         isTouching = false;
-    }, {
-        passive: true
-    });
+    }, { passive: true });
 
-    card.addEventListener('touchcancel', function() {
+    card.addEventListener('touchcancel', function () {
         isTouching = false;
         card.classList.remove('prs');
-    }, {
-        passive: true
-    });
+    }, { passive: true });
 
-    card.addEventListener('mousedown', function() {
+    card.addEventListener('mousedown', function () {
         if (downloadOverlay.classList.contains('on')) return;
         card.classList.add('prs');
     });
-    card.addEventListener('mouseup', function() {
+    card.addEventListener('mouseup', function () {
         card.classList.remove('prs');
     });
-    card.addEventListener('mouseleave', function() {
+    card.addEventListener('mouseleave', function () {
         card.classList.remove('hv');
         card.classList.remove('prs');
     });
-    card.addEventListener('click', function(e) {
+    card.addEventListener('click', function (e) {
+        // 阻止 href="#" 跳转
+        e.preventDefault();
         if (downloadOverlay.classList.contains('on')) return;
         e.stopPropagation();
         if (Date.now() - lastTouchHandledTimestamp < 300) return;
@@ -409,6 +420,7 @@ oneLevelCards.forEach(function(card) {
     });
 });
 
+// ===================== 设备检测 =====================
 (function detectDevice() {
     const ua = navigator.userAgent || '';
     const isMacOS = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod|iOS/i.test(ua);
@@ -454,6 +466,7 @@ oneLevelCards.forEach(function(card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
+// ===================== 粒子动画 =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -496,7 +509,7 @@ oneLevelCards.forEach(function(card) {
         const bottom = rect.top + rect.height;
 
         ctx.beginPath();
-        particles.forEach(function(p) {
+        particles.forEach(function (p) {
             p.x += p.vx;
             p.y += p.vy;
             if (p.x < left) p.x = right;
@@ -526,7 +539,7 @@ oneLevelCards.forEach(function(card) {
         }
     }
 
-    setTimeout(function() {
+    setTimeout(function () {
         if (!initialized) {
             spawnParticles();
             initialized = true;
@@ -535,16 +548,14 @@ oneLevelCards.forEach(function(card) {
     }, 700);
 
     let resizeTimeout;
-    window.addEventListener('resize', function() {
+    window.addEventListener('resize', function () {
         clearTimeout(resizeTimeout);
-        resizeTimeout = setTimeout(function() {
+        resizeTimeout = setTimeout(function () {
             if (initialized) spawnParticles();
         }, 200);
-    }, {
-        passive: true
-    });
+    }, { passive: true });
 
-    document.addEventListener('visibilitychange', function() {
+    document.addEventListener('visibilitychange', function () {
         if (document.hidden) stopAnimation();
         else startAnimation();
     });
@@ -552,4 +563,5 @@ oneLevelCards.forEach(function(card) {
     window.addEventListener('pagehide', stopAnimation);
 })();
 
+// ===================== 初始化 =====================
 fetchRemoteConfig();
