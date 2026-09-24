@@ -141,6 +141,22 @@
             color: var(--text-dim);
             margin-bottom: 20px;
         }
+        .remember-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+            font-size: 12px;
+            color: var(--text-dim);
+            user-select: none;
+            cursor: pointer;
+        }
+        .remember-row input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
         #loginError {
             font-size: 12px;
             color: var(--danger);
@@ -174,6 +190,10 @@
         <h2>VHax 管理后台</h2>
         <p class="hint">请输入管理员密钥</p>
         <input type="password" id="keyInput" placeholder="管理员密钥" autocomplete="off">
+        <label class="remember-row" for="rememberChk">
+            <input type="checkbox" id="rememberChk" checked>
+            <span>记住此设备（下次免输入）</span>
+        </label>
         <div class="actions">
             <button type="button" id="loginBtn" style="width:100%;">进入后台</button>
         </div>
@@ -252,7 +272,10 @@
     'use strict';
 
     const API_BASE = 'https://vhaxt.zft1145.top';
-    const STORAGE_KEY = 'vhax_admin_key';
+
+    // 记住登录的存储键
+    const LS_KEY = 'vhax_admin_key_persist';   // localStorage：永久
+    const SS_KEY = 'vhax_admin_key_temp';      // sessionStorage：关标签页即失效
 
     const loadingEl = document.getElementById('loading');
     const loginBox = document.getElementById('loginBox');
@@ -261,6 +284,7 @@
     const loginBtn = document.getElementById('loginBtn');
     const loginError = document.getElementById('loginError');
     const logoutBtn = document.getElementById('logoutBtn');
+    const rememberChk = document.getElementById('rememberChk');
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -280,18 +304,36 @@
         'backupFrameworkUrl', 'backupPatchedUrl'
     ];
 
+    // ===== 密钥存取 =====
     function getStoredKey() {
-        try { return sessionStorage.getItem(STORAGE_KEY) || ''; }
-        catch (e) { return ''; }
+        try {
+            return localStorage.getItem(LS_KEY)
+                || sessionStorage.getItem(SS_KEY)
+                || '';
+        } catch (e) { return ''; }
     }
 
-    function setStoredKey(key) {
+    function setStoredKey(key, persist) {
         try {
-            if (key) sessionStorage.setItem(STORAGE_KEY, key);
-            else sessionStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(LS_KEY);
+            sessionStorage.removeItem(SS_KEY);
+            if (!key) return;
+            if (persist) {
+                localStorage.setItem(LS_KEY, key);
+            } else {
+                sessionStorage.setItem(SS_KEY, key);
+            }
         } catch (e) {}
     }
 
+    function clearStoredKey() {
+        try {
+            localStorage.removeItem(LS_KEY);
+            sessionStorage.removeItem(SS_KEY);
+        } catch (e) {}
+    }
+
+    // ===== 验证 =====
     function verifyKey(key) {
         return fetch(API_BASE + '/api/admin/verify', {
             method: 'POST',
@@ -306,6 +348,7 @@
         });
     }
 
+    // ===== 配置加载/保存 =====
     function loadConfig() {
         return fetch(API_BASE + '/api/config', { cache: 'no-store' })
             .then(function (res) {
@@ -353,10 +396,10 @@
             },
             body: JSON.stringify(payload)
         }).then(function (res) {
-            if (res.status === 401) {
-                setStoredKey('');
+            if (res.status === 401 || res.status === 429) {
+                clearStoredKey();
                 showLogin();
-                throw new Error('密钥已失效，请重新登录');
+                throw new Error('密钥失效或被锁定，请重新登录');
             }
             if (!res.ok) {
                 return res.json().catch(function () { return {}; }).then(function (err) {
@@ -374,6 +417,7 @@
         });
     }
 
+    // ===== 界面切换 =====
     function showLogin() {
         loadingEl.hidden = true;
         panelEl.hidden = true;
@@ -403,7 +447,7 @@
 
         verifyKey(key)
             .then(function () {
-                setStoredKey(key);
+                setStoredKey(key, rememberChk.checked);
                 showPanel();
             })
             .catch(function () {
@@ -418,10 +462,11 @@
     }
 
     function doLogout() {
-        setStoredKey('');
+        clearStoredKey();
         showLogin();
     }
 
+    // ===== 事件 =====
     loginBtn.addEventListener('click', doLogin);
     keyInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -433,6 +478,7 @@
     document.getElementById('configForm').addEventListener('submit', saveConfig);
     document.getElementById('reloadBtn').addEventListener('click', loadConfig);
 
+    // ===== 初始化 =====
     (function init() {
         const storedKey = getStoredKey();
         if (!storedKey) {
@@ -442,7 +488,7 @@
         verifyKey(storedKey)
             .then(function () { showPanel(); })
             .catch(function () {
-                setStoredKey('');
+                clearStoredKey();
                 showLogin();
             });
     })();
