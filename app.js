@@ -1,12 +1,8 @@
 'use strict';
 
-// ===================== API 地址 =====================
 const API_BASE = 'https://vhaxt.zft1145.top';
-
-// VHax 版本号模式的基础路径
 const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
 
-// ===================== 全局配置 =====================
 const SITE_CONFIG = {
     latestVersion: '加载中...',
     moduleMode: 'version',
@@ -19,7 +15,6 @@ const SITE_CONFIG = {
     backupPatchedUrl: ''
 };
 
-// ===================== DOM 元素引用 =====================
 const versionDisplay = document.getElementById('v1');
 const mainPanel = document.getElementById('p1');
 const downloadOverlay = document.getElementById('o1');
@@ -34,7 +29,7 @@ const particleCanvas = document.getElementById('c1');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-// ===================== 模块下载链接生成 =====================
+// ===================== 模块链接 =====================
 function getModuleUrl() {
     if (SITE_CONFIG.moduleMode === 'url') {
         return SITE_CONFIG.moduleUrl || '';
@@ -44,7 +39,7 @@ function getModuleUrl() {
     return MODULE_VERSION_BASE + ver + '.apk';
 }
 
-// 把 module 卡片的 href 设为真实下载链接（浏览器原生跳转）
+// 把真实 URL 写到 module 卡片的 href 上（不要 target="_blank"）
 function updateModuleCardHref() {
     const url = getModuleUrl();
     if (!url) return;
@@ -52,8 +47,9 @@ function updateModuleCardHref() {
     for (let i = 0; i < cards.length; i++) {
         const card = cards[i];
         card.setAttribute('href', url);
-        card.setAttribute('target', '_blank');
-        card.setAttribute('rel', 'noopener noreferrer');
+        // 关键：去掉 target，让浏览器同页处理（APK 会自动触发下载）
+        card.removeAttribute('target');
+        card.removeAttribute('rel');
     }
 }
 
@@ -84,7 +80,6 @@ function getDownloadData() {
     };
 }
 
-// ===================== 从 Worker API 拉取配置 =====================
 function fetchRemoteConfig() {
     return fetch(API_BASE + '/api/config', { cache: 'no-store' })
         .then(function (res) {
@@ -102,7 +97,7 @@ function fetchRemoteConfig() {
         });
 }
 
-// ===================== 下载面板控制 =====================
+// ===================== 下载面板 =====================
 function openDownload(type) {
     const data = getDownloadData()[type];
     if (!data) return;
@@ -127,8 +122,7 @@ function openDownload(type) {
         const btn = document.createElement('a');
         btn.className = 'dl-bt';
         btn.href = item.url;
-        btn.target = '_blank';
-        btn.rel = 'noopener noreferrer';
+        btn.rel = 'noopener';
         btn.textContent = '下载';
 
         container.appendChild(infoDiv);
@@ -167,15 +161,11 @@ function updateGlowPosition(x, y) {
     document.documentElement.style.setProperty('--s', x + 'px');
     document.documentElement.style.setProperty('--t', y + 'px');
 }
-
 window.addEventListener('mousemove', function (e) {
     updateGlowPosition(e.clientX, e.clientY);
 }, { passive: true });
-
 window.addEventListener('touchmove', function (e) {
-    if (e.touches.length > 0) {
-        updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
-    }
+    if (e.touches.length > 0) updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
 }, { passive: true });
 
 // ===================== 署名 =====================
@@ -264,18 +254,13 @@ footerBar.addEventListener('mouseleave', cancelLongPress);
 function getHoverableCards() {
     return Array.from(document.querySelectorAll('.opt-x, .dl-item'));
 }
-
 function clearAllHoverEffects() {
-    getHoverableCards().forEach(function (card) {
-        card.classList.remove('hv');
-    });
+    getHoverableCards().forEach(function (card) { card.classList.remove('hv'); });
 }
-
 function isPointInElement(el, x, y) {
     const rect = el.getBoundingClientRect();
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
-
 document.addEventListener('touchmove', function (e) {
     if (!e.touches || e.touches.length === 0) return;
     const touch = e.touches[0];
@@ -284,10 +269,7 @@ document.addEventListener('touchmove', function (e) {
     let hovered = null;
     const cards = getHoverableCards();
     for (let i = 0; i < cards.length; i++) {
-        if (isPointInElement(cards[i], x, y)) {
-            hovered = cards[i];
-            break;
-        }
+        if (isPointInElement(cards[i], x, y)) { hovered = cards[i]; break; }
     }
     const currentHovered = document.querySelector('.hv');
     if (currentHovered !== hovered) {
@@ -295,7 +277,6 @@ document.addEventListener('touchmove', function (e) {
         if (hovered) hovered.classList.add('hv');
     }
 }, { passive: true });
-
 document.addEventListener('touchend', function () {
     setTimeout(clearAllHoverEffects, 400);
 }, { passive: true });
@@ -311,17 +292,14 @@ oneLevelCards.forEach(function (card) {
     const type = card.dataset.type;
     if (!type) return;
 
-    // ============ module 类型：靠 <a href> 原生跳转 ============
+    // ============ module 类型：走 <a href> 同页跳转 ============
     if (type === 'module') {
-        // 只做视觉反馈，跳转交给浏览器处理 href
         card.addEventListener('touchstart', function () {
             if (downloadOverlay.classList.contains('on')) return;
             card.classList.add('prs');
         }, { passive: true });
         card.addEventListener('touchend', function () {
-            setTimeout(function () {
-                card.classList.remove('prs');
-            }, 200);
+            setTimeout(function () { card.classList.remove('prs'); }, 200);
         }, { passive: true });
         card.addEventListener('touchcancel', function () {
             card.classList.remove('prs');
@@ -337,7 +315,8 @@ oneLevelCards.forEach(function (card) {
             card.classList.remove('hv');
             card.classList.remove('prs');
         });
-        // 兜底：如果 href 还没设置好（API 未加载），阻止跳到 "#"
+
+        // 兜底：如果 href 还是 "#"，用 JS 同步跳转
         card.addEventListener('click', function (e) {
             if (downloadOverlay.classList.contains('on')) {
                 e.preventDefault();
@@ -346,7 +325,12 @@ oneLevelCards.forEach(function (card) {
             const href = card.getAttribute('href');
             if (!href || href === '#' || href.indexOf('http') !== 0) {
                 e.preventDefault();
+                const url = getModuleUrl();
+                if (url) {
+                    window.location.href = url;
+                }
             }
+            // href 有效则不阻止，浏览器同页跳转
         });
         return;
     }
@@ -379,7 +363,7 @@ oneLevelCards.forEach(function (card) {
         }
     }, { passive: true });
 
-    card.addEventListener('touchend', function (e) {
+    card.addEventListener('touchend', function () {
         if (downloadOverlay.classList.contains('on')) {
             isTouching = false;
             card.classList.remove('prs');
@@ -411,7 +395,6 @@ oneLevelCards.forEach(function (card) {
         card.classList.remove('prs');
     });
     card.addEventListener('click', function (e) {
-        // 阻止 href="#" 跳转
         e.preventDefault();
         if (downloadOverlay.classList.contains('on')) return;
         e.stopPropagation();
@@ -433,18 +416,9 @@ oneLevelCards.forEach(function (card) {
         detectResultEl.innerHTML = msg;
     }
 
-    if (isMacOS) {
-        show('<strong>检测到 macOS</strong> — VHax是安卓Xposed模块，不支持macOS系统。', 'w1');
-        return;
-    }
-    if (isWindows) {
-        show('<strong>检测到 Windows</strong> — VHax是安卓Xposed模块，不支持Windows系统。', 'w1');
-        return;
-    }
-    if (isAppleDevice) {
-        show('<strong>检测到苹果设备</strong> — VHax是安卓Xposed模块，不支持苹果IOS系统。', 'w1');
-        return;
-    }
+    if (isMacOS) { show('<strong>检测到 macOS</strong> — VHax是安卓Xposed模块，不支持macOS系统。', 'w1'); return; }
+    if (isWindows) { show('<strong>检测到 Windows</strong> — VHax是安卓Xposed模块，不支持Windows系统。', 'w1'); return; }
+    if (isAppleDevice) { show('<strong>检测到苹果设备</strong> — VHax是安卓Xposed模块，不支持苹果IOS系统。', 'w1'); return; }
     if (isAndroid) {
         const m = ua.match(/Android\s+([0-9]+)/i);
         if (m && m[1]) {
@@ -466,7 +440,7 @@ oneLevelCards.forEach(function (card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
-// ===================== 粒子动画 =====================
+// ===================== 粒子 =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -503,15 +477,13 @@ oneLevelCards.forEach(function (card) {
         if (!isAnimating) return;
         ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
         const rect = mainPanel.getBoundingClientRect();
-        const left = rect.left;
-        const top = rect.top;
+        const left = rect.left, top = rect.top;
         const right = rect.left + rect.width;
         const bottom = rect.top + rect.height;
 
         ctx.beginPath();
         particles.forEach(function (p) {
-            p.x += p.vx;
-            p.y += p.vy;
+            p.x += p.vx; p.y += p.vy;
             if (p.x < left) p.x = right;
             if (p.x > right) p.x = left;
             if (p.y < top) p.y = bottom;
@@ -521,7 +493,6 @@ oneLevelCards.forEach(function (card) {
         });
         ctx.fillStyle = 'rgba(200,220,255,0.8)';
         ctx.fill();
-
         animationId = requestAnimationFrame(draw);
     }
 
@@ -563,5 +534,5 @@ oneLevelCards.forEach(function (card) {
     window.addEventListener('pagehide', stopAnimation);
 })();
 
-// ===================== 初始化 =====================
+// ===================== 启动 =====================
 fetchRemoteConfig();
