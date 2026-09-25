@@ -1,12 +1,12 @@
 /**
- * VHax 下载站后端 API（安全加强版）
+ * VHax 下载站后端 API（多域名兼容版）
  * 管理员密钥存储在 KV 的 admin-key 键中
  */
 
 const DEFAULT_CONFIG = {
     latestVersion: 'V1.0.15',
-    moduleMode: 'version',    // 'version' 或 'url'
-    moduleUrl: '',            // 仅 url 模式使用；version 模式为空
+    moduleMode: 'version',
+    moduleUrl: '',
     lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
     lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
     highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
@@ -18,13 +18,11 @@ const DEFAULT_CONFIG = {
 const CONFIG_KEY = 'site-config';
 const ADMIN_KEY_KEY = 'admin-key';
 
-// 必须为合法 URL 的字段
 const URL_FIELDS = [
     'lowFrameworkUrl', 'lowPatchedUrl',
     'highFrameworkUrl', 'highPatchedUrl',
     'backupFrameworkUrl', 'backupPatchedUrl'
 ];
-// 所有必填字段
 const REQUIRED_FIELDS = URL_FIELDS.concat(['latestVersion', 'moduleMode', 'moduleUrl']);
 
 const MAX_BODY_SIZE = 10 * 1024;
@@ -40,13 +38,49 @@ const RL_MAX_INIT = 3;
 const FAIL_LOCK_THRESHOLD = 5;
 const FAIL_LOCK_DURATION = 900;
 
-const ALLOWED_ORIGINS = [
-    'https://vhax.zft1145.top',
-    'https://vhaxt.zft1145.top',
+// ============ CORS：多域名白名单 ============
+// 精确匹配的完整来源（含协议和端口）
+const ALLOWED_ORIGINS_EXACT = [
     'http://localhost:8080',
-    'http://127.0.0.1:8080'
+    'http://127.0.0.1:8080',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000'
 ];
 
+// 允许的域名后缀（会匹配顶级域名本身及其所有子域）
+// 例如 '.zft1145.top' 会放行 zft1145.top、vhax.zft1145.top、vhaxt.zft1145.top 等
+const ALLOWED_ORIGIN_SUFFIXES = [
+    '.zft1145.top',
+    '.xtz1.top'
+];
+
+// 判断 Origin 是否允许
+function isOriginAllowed(origin) {
+    if (!origin || typeof origin !== 'string') return false;
+
+    // 精确匹配
+    if (ALLOWED_ORIGINS_EXACT.indexOf(origin) !== -1) return true;
+
+    // 解析主机名
+    let host;
+    try {
+        host = new URL(origin).hostname.toLowerCase();
+    } catch (e) {
+        return false;
+    }
+
+    // 后缀匹配
+    for (let i = 0; i < ALLOWED_ORIGIN_SUFFIXES.length; i++) {
+        const suffix = ALLOWED_ORIGIN_SUFFIXES[i]; // 形如 ".zft1145.top"
+        const bare = suffix.slice(1);              // 形如 "zft1145.top"
+        if (host === bare || host.endsWith(suffix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ============ 安全响应头 ============
 const SECURITY_HEADERS = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -56,16 +90,19 @@ const SECURITY_HEADERS = {
 
 function getCorsHeaders(request) {
     const origin = request.headers.get('Origin') || '';
-    const allowed = ALLOWED_ORIGINS.indexOf(origin) !== -1 ? origin : ALLOWED_ORIGINS[0];
-    return Object.assign({
-        'Access-Control-Allow-Origin': allowed,
+    const headers = {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key',
         'Access-Control-Max-Age': '86400',
         'Vary': 'Origin'
-    }, SECURITY_HEADERS);
+    };
+    if (isOriginAllowed(origin)) {
+        headers['Access-Control-Allow-Origin'] = origin;
+    }
+    return Object.assign(headers, SECURITY_HEADERS);
 }
 
+// ============ 工具函数 ============
 function jsonResponse(data, status, extraHeaders) {
     return new Response(JSON.stringify(data), {
         status: status,
@@ -98,7 +135,6 @@ async function checkRateLimit(env, ip, action, max, windowSec) {
     const now = Math.floor(Date.now() / 1000);
     const bucket = Math.floor(now / windowSec);
     const kvKey = `rl:${action}:${ip}:${bucket}`;
-
     let current = 0;
     try {
         const v = await env.CONFIG_KV.get(kvKey);
@@ -106,15 +142,12 @@ async function checkRateLimit(env, ip, action, max, windowSec) {
     } catch (e) {
         return { allowed: true, remaining: max };
     }
-
     if (current >= max) return { allowed: false, remaining: 0 };
-
     try {
         await env.CONFIG_KV.put(kvKey, String(current + 1), {
             expirationTtl: Math.max(windowSec * 2, 60)
         });
     } catch (e) {}
-
     return { allowed: true, remaining: max - current - 1 };
 }
 
@@ -166,18 +199,16 @@ function safeEqual(a, b) {
 
 async function isAuthorized(provided, env) {
     if (typeof provided !== 'string' || !provided) return false;
-
     let expected = null;
     try {
         expected = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
     } catch (e) {}
-
     if (!expected) expected = env.ADMIN_KEY;
     if (typeof expected !== 'string' || !expected) return false;
-
     return safeEqual(provided, expected);
 }
 
+// ============ 主入口 ============
 export default {
     async fetch(request, env, ctx) {
         const url = new URL(request.url);
@@ -226,7 +257,7 @@ export default {
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
 
-            // ===== 配置读取 / 写入 =====
+            // ===== 配置 =====
             if (path === '/api/config') {
                 if (request.method === 'GET') {
                     const rl = await checkRateLimit(env, ip, 'cfg-read', 60, 60);
@@ -272,10 +303,7 @@ export default {
                         return jsonResponse({ error: 'Invalid payload' }, 400, corsHeaders);
                     }
 
-                    // ==== 字段校验 ====
                     const cleanConfig = {};
-
-                    // 1) 所有字段必须存在且为字符串
                     for (const field of REQUIRED_FIELDS) {
                         const v = newConfig[field];
                         if (typeof v !== 'string') {
@@ -284,12 +312,10 @@ export default {
                         cleanConfig[field] = v.trim();
                     }
 
-                    // 2) moduleMode 枚举
                     if (cleanConfig.moduleMode !== 'url' && cleanConfig.moduleMode !== 'version') {
                         return jsonResponse({ error: 'moduleMode must be url or version' }, 400, corsHeaders);
                     }
 
-                    // 3) latestVersion 非空、长度限制
                     if (!cleanConfig.latestVersion) {
                         return jsonResponse({ error: 'Missing field: latestVersion' }, 400, corsHeaders);
                     }
@@ -297,7 +323,6 @@ export default {
                         return jsonResponse({ error: 'latestVersion too long' }, 400, corsHeaders);
                     }
 
-                    // 4) URL 字段必须合法
                     for (const field of URL_FIELDS) {
                         if (!cleanConfig[field]) {
                             return jsonResponse({ error: 'Missing field: ' + field }, 400, corsHeaders);
@@ -307,7 +332,6 @@ export default {
                         }
                     }
 
-                    // 5) moduleUrl 视模式校验
                     if (cleanConfig.moduleMode === 'url') {
                         if (!cleanConfig.moduleUrl) {
                             return jsonResponse({ error: 'Custom URL required for url mode' }, 400, corsHeaders);
@@ -316,7 +340,6 @@ export default {
                             return jsonResponse({ error: 'Invalid URL: moduleUrl' }, 400, corsHeaders);
                         }
                     } else {
-                        // version 模式：moduleUrl 强制为空
                         cleanConfig.moduleUrl = '';
                     }
 
