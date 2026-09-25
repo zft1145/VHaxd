@@ -171,7 +171,7 @@ window.addEventListener('touchmove', function (e) {
 // ===================== 署名 =====================
 const footerBar = document.createElement('div');
 footerBar.className = 'fb-x';
-footerBar.textContent = 'by 代理ZFT1145';
+footerBar.textContent = 'by 代理XTZ';
 document.body.appendChild(footerBar);
 
 // ===================== 彩蛋 =====================
