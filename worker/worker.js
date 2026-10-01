@@ -1,14 +1,13 @@
 /**
- * VHax 下载站后端 API
+ * VHax 下载站后端 API（防御加强版）
  * 部署域名：https://vhaxt.zft1145.top
- * 前端域名：*.zft1145.top、*.xtz1.top（均支持）
- * 管理员密钥存储在 KV 的 admin-key 键中
+ * 前端域名：*.zft1145.top、*.xtz1.top
  */
 
 const DEFAULT_CONFIG = {
     latestVersion: 'V1.0.15',
-    moduleMode: 'version',    // 'version' 或 'url'
-    moduleUrl: '',            // 仅 url 模式使用；version 模式为空
+    moduleMode: 'version',
+    moduleUrl: '',
     lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
     lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
     highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
@@ -37,18 +36,21 @@ const RL_MAX_VERIFY = 10;
 const RL_MAX_WRITE = 20;
 const RL_MAX_INIT = 3;
 
-const FAIL_LOCK_THRESHOLD = 5;
-const FAIL_LOCK_DURATION = 900;
+// 失败阈值
+const FAIL_LOCK_THRESHOLD = 5;          // 5 次失败开始锁定
+const FAIL_LOCK_DURATION = 900;         // 锁 15 分钟
+const FAIL_BAN_10_THRESHOLD = 10;       // 10 次失败自动 ban 7 天
+const FAIL_BAN_20_THRESHOLD = 20;       // 20 次失败自动 ban 30 天
+const AUTO_BAN_10_TTL = 7 * 86400;
+const AUTO_BAN_20_TTL = 30 * 86400;
 
-// ============ CORS：多域名白名单 ============
+// CORS 白名单
 const ALLOWED_ORIGINS_EXACT = [
     'http://localhost:8080',
     'http://127.0.0.1:8080',
     'http://localhost:3000',
     'http://127.0.0.1:3000'
 ];
-
-// 允许的域名后缀（会匹配顶级域名本身及其所有子域）
 const ALLOWED_ORIGIN_SUFFIXES = [
     '.zft1145.top',
     '.xtz1.top'
@@ -57,42 +59,49 @@ const ALLOWED_ORIGIN_SUFFIXES = [
 function isOriginAllowed(origin) {
     if (!origin || typeof origin !== 'string') return false;
     if (ALLOWED_ORIGINS_EXACT.indexOf(origin) !== -1) return true;
-
     let host;
-    try {
-        host = new URL(origin).hostname.toLowerCase();
-    } catch (e) {
-        return false;
-    }
-
+    try { host = new URL(origin).hostname.toLowerCase(); }
+    catch (e) { return false; }
     for (let i = 0; i < ALLOWED_ORIGIN_SUFFIXES.length; i++) {
         const suffix = ALLOWED_ORIGIN_SUFFIXES[i];
         const bare = suffix.slice(1);
-        if (host === bare || host.endsWith(suffix)) {
-            return true;
-        }
+        if (host === bare || host.endsWith(suffix)) return true;
     }
     return false;
 }
 
+// Referer 检查：空 Referer 放行（curl/隐私模式），否则 host 必须在白名单
+function isRefererAllowed(referer) {
+    if (!referer) return true;
+    let host;
+    try { host = new URL(referer).hostname.toLowerCase(); }
+    catch (e) { return false; }
+    for (let i = 0; i < ALLOWED_ORIGIN_SUFFIXES.length; i++) {
+        const suffix = ALLOWED_ORIGIN_SUFFIXES[i];
+        const bare = suffix.slice(1);
+        if (host === bare || host.endsWith(suffix)) return true;
+    }
+    return false;
+}
+
+// 安全 + CSP 响应头
 const SECURITY_HEADERS = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
-    'Permissions-Policy': 'geolocation=(), microphone=(), camera=()'
+    'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://vhaxt.zft1145.top https://plum.now61.cn; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 };
 
 function getCorsHeaders(request) {
     const origin = request.headers.get('Origin') || '';
     const headers = {
-        'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key',
         'Access-Control-Max-Age': '86400',
         'Vary': 'Origin'
     };
-    if (isOriginAllowed(origin)) {
-        headers['Access-Control-Allow-Origin'] = origin;
-    }
+    if (isOriginAllowed(origin)) headers['Access-Control-Allow-Origin'] = origin;
     return Object.assign(headers, SECURITY_HEADERS);
 }
 
@@ -113,22 +122,46 @@ function getClientIP(request) {
         || '0.0.0.0';
 }
 
+// 超详细指纹：IP + UA + 语言 + 编码 + 国家 + Client Hints
+async function getClientFingerprint(request) {
+    const parts = [
+        getClientIP(request),
+        request.headers.get('User-Agent') || '',
+        request.headers.get('Accept-Language') || '',
+        request.headers.get('Accept-Encoding') || '',
+        request.headers.get('CF-IPCountry') || '',
+        request.headers.get('sec-ch-ua') || '',
+        request.headers.get('sec-ch-ua-platform') || '',
+        request.headers.get('sec-ch-ua-mobile') || ''
+    ];
+    const raw = parts.join('|');
+    try {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    } catch (e) {
+        // 降级：用简单哈希（几乎不会走到这里）
+        let h = 0;
+        for (let i = 0; i < raw.length; i++) {
+            h = ((h << 5) - h) + raw.charCodeAt(i);
+            h |= 0;
+        }
+        return 'fb' + Math.abs(h).toString(16);
+    }
+}
+
 async function readJsonBody(request, maxSize) {
     const contentLength = parseInt(request.headers.get('Content-Length') || '0', 10);
     if (contentLength > maxSize) throw new Error('BODY_TOO_LARGE');
     const text = await request.text();
     if (text.length > maxSize) throw new Error('BODY_TOO_LARGE');
-    try {
-        return JSON.parse(text);
-    } catch (e) {
-        throw new Error('INVALID_JSON');
-    }
+    try { return JSON.parse(text); }
+    catch (e) { throw new Error('INVALID_JSON'); }
 }
 
-async function checkRateLimit(env, ip, action, max, windowSec) {
+async function checkRateLimit(env, fp, action, max, windowSec) {
     const now = Math.floor(Date.now() / 1000);
     const bucket = Math.floor(now / windowSec);
-    const kvKey = `rl:${action}:${ip}:${bucket}`;
+    const kvKey = `rl:${action}:${fp}:${bucket}`;
     let current = 0;
     try {
         const v = await env.CONFIG_KV.get(kvKey);
@@ -145,40 +178,78 @@ async function checkRateLimit(env, ip, action, max, windowSec) {
     return { allowed: true, remaining: max - current - 1 };
 }
 
-async function getFailCount(env, ip) {
+// ============ 失败 / 黑名单 ============
+async function getFailCount(env, fp) {
     try {
-        const v = await env.CONFIG_KV.get(`fail:${ip}`);
+        const v = await env.CONFIG_KV.get(`fail:${fp}`);
         return v ? parseInt(v, 10) : 0;
-    } catch (e) {
-        return 0;
-    }
+    } catch (e) { return 0; }
 }
 
-async function incFailCount(env, ip) {
-    const current = await getFailCount(env, ip);
+// 记录失败，达阈值自动升级到黑名单
+async function recordFailure(env, fp, ip) {
+    const current = await getFailCount(env, fp);
     const next = current + 1;
     try {
-        await env.CONFIG_KV.put(`fail:${ip}`, String(next), {
-            expirationTtl: FAIL_LOCK_DURATION
+        await env.CONFIG_KV.put(`fail:${fp}`, String(next), {
+            expirationTtl: 86400 // 失败记录保留 1 天
         });
     } catch (e) {}
+
+    if (next >= FAIL_BAN_20_THRESHOLD) {
+        await addBan(env, fp, ip, AUTO_BAN_20_TTL, 'auto: ' + next + ' failures');
+    } else if (next >= FAIL_BAN_10_THRESHOLD) {
+        await addBan(env, fp, ip, AUTO_BAN_10_TTL, 'auto: ' + next + ' failures');
+    }
     return next;
 }
 
-async function clearFailCount(env, ip) {
+async function clearFailCount(env, fp) {
+    try { await env.CONFIG_KV.delete(`fail:${fp}`); } catch (e) {}
+}
+
+// 添加黑名单（fp 是必须的；ip 可选，用于手动封 IP）
+async function addBan(env, fp, ip, ttl, reason) {
+    const record = JSON.stringify({
+        fp: fp || '',
+        ip: ip || '',
+        reason: reason || 'manual',
+        at: new Date().toISOString()
+    });
     try {
-        await env.CONFIG_KV.delete(`fail:${ip}`);
+        if (fp) {
+            await env.CONFIG_KV.put(`ban:${fp}`, record, { expirationTtl: ttl });
+        }
+        if (ip) {
+            await env.CONFIG_KV.put(`banip:${ip}`, record, { expirationTtl: ttl });
+        }
     } catch (e) {}
 }
 
+async function removeBan(env, fp, ip) {
+    try {
+        if (fp) await env.CONFIG_KV.delete(`ban:${fp}`);
+        if (ip) await env.CONFIG_KV.delete(`banip:${ip}`);
+    } catch (e) {}
+}
+
+async function isBanned(env, fp, ip) {
+    try {
+        const [byFp, byIp] = await Promise.all([
+            env.CONFIG_KV.get(`ban:${fp}`),
+            env.CONFIG_KV.get(`banip:${ip}`)
+        ]);
+        return !!(byFp || byIp);
+    } catch (e) { return false; }
+}
+
+// ============ 密钥 ============
 function isValidHttpUrl(str) {
     if (typeof str !== 'string' || str.length === 0 || str.length > MAX_URL_LENGTH) return false;
     try {
         const u = new URL(str);
         return u.protocol === 'https:' || u.protocol === 'http:';
-    } catch (e) {
-        return false;
-    }
+    } catch (e) { return false; }
 }
 
 function safeEqual(a, b) {
@@ -194,9 +265,8 @@ function safeEqual(a, b) {
 async function isAuthorized(provided, env) {
     if (typeof provided !== 'string' || !provided) return false;
     let expected = null;
-    try {
-        expected = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
-    } catch (e) {}
+    try { expected = await env.CONFIG_KV.get(ADMIN_KEY_KEY); }
+    catch (e) {}
     if (!expected) expected = env.ADMIN_KEY;
     if (typeof expected !== 'string' || !expected) return false;
     return safeEqual(provided, expected);
@@ -207,30 +277,54 @@ export default {
     async fetch(request, env, ctx) {
         const url = new URL(request.url);
         const path = url.pathname;
+        const method = request.method;
         const corsHeaders = getCorsHeaders(request);
         const ip = getClientIP(request);
 
-        if (request.method === 'OPTIONS') {
+        if (method === 'OPTIONS') {
             return new Response(null, { status: 204, headers: corsHeaders });
         }
 
+        // 计算指纹（所有请求都算）
+        const fp = await getClientFingerprint(request);
+
         try {
+            // ===== 黑名单拦截（最先） =====
+            if (await isBanned(env, fp, ip)) {
+                return jsonResponse({ error: 'Forbidden' }, 403, corsHeaders);
+            }
+
+            // ===== Referer 检查（写操作 + 敏感 POST） =====
+            if (method === 'PUT' || method === 'DELETE') {
+                const referer = request.headers.get('Referer') || '';
+                if (!isRefererAllowed(referer)) {
+                    return jsonResponse({ error: 'Invalid referer' }, 403, corsHeaders);
+                }
+            }
+            if (method === 'POST' && path !== '/api/admin/verify') {
+                const referer = request.headers.get('Referer') || '';
+                if (!isRefererAllowed(referer)) {
+                    return jsonResponse({ error: 'Invalid referer' }, 403, corsHeaders);
+                }
+            }
+
             // ===== 诊断 =====
             if (path === '/api/_diag') {
-                const rl = await checkRateLimit(env, ip, 'diag', 30, 60);
+                const rl = await checkRateLimit(env, fp, 'diag', 30, 60);
                 if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
                 const kvKey = await env.CONFIG_KV.get(ADMIN_KEY_KEY);
                 return jsonResponse({
                     hasKV: !!env.CONFIG_KV,
                     hasAdminKeyInKV: typeof kvKey === 'string' && kvKey.length > 0,
                     adminKeyLen: kvKey ? kvKey.length : 0,
-                    hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0
+                    hasSecret: typeof env.ADMIN_KEY === 'string' && env.ADMIN_KEY.length > 0,
+                    fingerprint: fp.slice(0, 8) + '...'
                 }, 200, corsHeaders);
             }
 
             // ===== 一次性初始化密钥 =====
-            if (path === '/api/_init' && request.method === 'POST') {
-                const rl = await checkRateLimit(env, ip, 'init', RL_MAX_INIT, 3600);
+            if (path === '/api/_init' && method === 'POST') {
+                const rl = await checkRateLimit(env, fp, 'init', RL_MAX_INIT, 3600);
                 if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
 
                 let existing;
@@ -253,8 +347,8 @@ export default {
 
             // ===== 配置读取 / 写入 =====
             if (path === '/api/config') {
-                if (request.method === 'GET') {
-                    const rl = await checkRateLimit(env, ip, 'cfg-read', 60, 60);
+                if (method === 'GET') {
+                    const rl = await checkRateLimit(env, fp, 'cfg-read', 60, 60);
                     if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
                     let config = DEFAULT_CONFIG;
                     try {
@@ -264,11 +358,11 @@ export default {
                     return jsonResponse(config, 200, corsHeaders);
                 }
 
-                if (request.method === 'PUT') {
-                    const rl = await checkRateLimit(env, ip, 'cfg-write', RL_MAX_WRITE, 60);
+                if (method === 'PUT') {
+                    const rl = await checkRateLimit(env, fp, 'cfg-write', RL_MAX_WRITE, 60);
                     if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
 
-                    const fails = await getFailCount(env, ip);
+                    const fails = await getFailCount(env, fp);
                     if (fails >= FAIL_LOCK_THRESHOLD) {
                         return jsonResponse({ error: 'Too many failed attempts, try later' }, 429, corsHeaders);
                     }
@@ -276,20 +370,18 @@ export default {
                     const adminKey = request.headers.get('X-Admin-Key');
                     const ok = await isAuthorized(adminKey, env);
                     if (!ok) {
-                        const n = await incFailCount(env, ip);
+                        const n = await recordFailure(env, fp, ip);
                         const msg = n >= FAIL_LOCK_THRESHOLD
                             ? 'Locked due to too many failures'
                             : 'Unauthorized';
                         return jsonResponse({ error: msg }, 401, corsHeaders);
                     }
-                    await clearFailCount(env, ip);
+                    await clearFailCount(env, fp);
 
                     let newConfig;
                     try { newConfig = await readJsonBody(request, MAX_BODY_SIZE); }
                     catch (e) {
-                        if (e.message === 'BODY_TOO_LARGE') {
-                            return jsonResponse({ error: 'Request too large' }, 413, corsHeaders);
-                        }
+                        if (e.message === 'BODY_TOO_LARGE') return jsonResponse({ error: 'Request too large' }, 413, corsHeaders);
                         return jsonResponse({ error: 'Invalid JSON' }, 400, corsHeaders);
                     }
 
@@ -309,28 +401,16 @@ export default {
                     if (cleanConfig.moduleMode !== 'url' && cleanConfig.moduleMode !== 'version') {
                         return jsonResponse({ error: 'moduleMode must be url or version' }, 400, corsHeaders);
                     }
-
-                    if (!cleanConfig.latestVersion) {
-                        return jsonResponse({ error: 'Missing field: latestVersion' }, 400, corsHeaders);
+                    if (!cleanConfig.latestVersion || cleanConfig.latestVersion.length > MAX_VERSION_LENGTH) {
+                        return jsonResponse({ error: 'Invalid latestVersion' }, 400, corsHeaders);
                     }
-                    if (cleanConfig.latestVersion.length > MAX_VERSION_LENGTH) {
-                        return jsonResponse({ error: 'latestVersion too long' }, 400, corsHeaders);
-                    }
-
                     for (const field of URL_FIELDS) {
-                        if (!cleanConfig[field]) {
-                            return jsonResponse({ error: 'Missing field: ' + field }, 400, corsHeaders);
-                        }
-                        if (!isValidHttpUrl(cleanConfig[field])) {
+                        if (!cleanConfig[field] || !isValidHttpUrl(cleanConfig[field])) {
                             return jsonResponse({ error: 'Invalid URL: ' + field }, 400, corsHeaders);
                         }
                     }
-
                     if (cleanConfig.moduleMode === 'url') {
-                        if (!cleanConfig.moduleUrl) {
-                            return jsonResponse({ error: 'Custom URL required for url mode' }, 400, corsHeaders);
-                        }
-                        if (!isValidHttpUrl(cleanConfig.moduleUrl)) {
+                        if (!cleanConfig.moduleUrl || !isValidHttpUrl(cleanConfig.moduleUrl)) {
                             return jsonResponse({ error: 'Invalid URL: moduleUrl' }, 400, corsHeaders);
                         }
                     } else {
@@ -347,11 +427,11 @@ export default {
             }
 
             // ===== 密钥验证 =====
-            if (path === '/api/admin/verify' && request.method === 'POST') {
-                const rl = await checkRateLimit(env, ip, 'verify', RL_MAX_VERIFY, RL_WINDOW_SEC);
+            if (path === '/api/admin/verify' && method === 'POST') {
+                const rl = await checkRateLimit(env, fp, 'verify', RL_MAX_VERIFY, RL_WINDOW_SEC);
                 if (!rl.allowed) return jsonResponse({ success: false, error: 'Too Many Requests' }, 429, corsHeaders);
 
-                const fails = await getFailCount(env, ip);
+                const fails = await getFailCount(env, fp);
                 if (fails >= FAIL_LOCK_THRESHOLD) {
                     return jsonResponse({ success: false, error: 'Locked' }, 429, corsHeaders);
                 }
@@ -363,19 +443,19 @@ export default {
                 const key = body && body.key;
                 const ok = await isAuthorized(key, env);
                 if (!ok) {
-                    await incFailCount(env, ip);
+                    await recordFailure(env, fp, ip);
                     return jsonResponse({ success: false }, 401, corsHeaders);
                 }
-                await clearFailCount(env, ip);
+                await clearFailCount(env, fp);
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
 
             // ===== 修改密钥 =====
-            if (path === '/api/admin/change-key' && request.method === 'POST') {
-                const rl = await checkRateLimit(env, ip, 'change-key', 5, 3600);
+            if (path === '/api/admin/change-key' && method === 'POST') {
+                const rl = await checkRateLimit(env, fp, 'change-key', 5, 3600);
                 if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
 
-                const fails = await getFailCount(env, ip);
+                const fails = await getFailCount(env, fp);
                 if (fails >= FAIL_LOCK_THRESHOLD) return jsonResponse({ error: 'Locked' }, 429, corsHeaders);
 
                 let body;
@@ -387,10 +467,9 @@ export default {
 
                 const ok = await isAuthorized(oldKey, env);
                 if (!ok) {
-                    await incFailCount(env, ip);
+                    await recordFailure(env, fp, ip);
                     return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
                 }
-
                 if (typeof newKey !== 'string' || newKey.length < MIN_ADMIN_KEY_LENGTH || newKey.length > 128) {
                     return jsonResponse({ error: 'New key must be ' + MIN_ADMIN_KEY_LENGTH + '-128 characters' }, 400, corsHeaders);
                 }
@@ -398,7 +477,66 @@ export default {
                 try { await env.CONFIG_KV.put(ADMIN_KEY_KEY, newKey); }
                 catch (e) { return jsonResponse({ error: 'Failed to save' }, 500, corsHeaders); }
 
-                await clearFailCount(env, ip);
+                await clearFailCount(env, fp);
+                return jsonResponse({ success: true }, 200, corsHeaders);
+            }
+
+            // ===== 黑名单管理（需管理员密钥） =====
+            if (path === '/api/admin/bans' && method === 'GET') {
+                const adminKey = request.headers.get('X-Admin-Key');
+                if (!await isAuthorized(adminKey, env)) {
+                    return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
+                }
+                const listFp = await env.CONFIG_KV.list({ prefix: 'ban:' });
+                const listIp = await env.CONFIG_KV.list({ prefix: 'banip:' });
+                const items = [];
+                for (const k of listFp.keys) {
+                    const v = await env.CONFIG_KV.get(k.name);
+                    items.push({ type: 'fp', key: k.name, value: v ? JSON.parse(v) : null });
+                }
+                for (const k of listIp.keys) {
+                    const v = await env.CONFIG_KV.get(k.name);
+                    items.push({ type: 'ip', key: k.name, value: v ? JSON.parse(v) : null });
+                }
+                return jsonResponse({ total: items.length, items: items }, 200, corsHeaders);
+            }
+
+            if (path === '/api/admin/ban' && method === 'POST') {
+                const adminKey = request.headers.get('X-Admin-Key');
+                if (!await isAuthorized(adminKey, env)) {
+                    return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
+                }
+                let body;
+                try { body = await readJsonBody(request, MAX_BODY_SIZE); }
+                catch (e) { return jsonResponse({ error: 'Invalid request' }, 400, corsHeaders); }
+
+                const targetFp = body && body.fp;
+                const targetIp = body && body.ip;
+                const ttl = Math.max(60, Math.min(365 * 86400, parseInt(body && body.ttl, 10) || 7 * 86400));
+                const reason = (body && body.reason) ? String(body.reason).slice(0, 200) : 'manual';
+
+                if (!targetFp && !targetIp) {
+                    return jsonResponse({ error: 'Need fp or ip' }, 400, corsHeaders);
+                }
+                await addBan(env, targetFp, targetIp, ttl, reason);
+                return jsonResponse({ success: true, ttl: ttl }, 200, corsHeaders);
+            }
+
+            if (path === '/api/admin/ban' && method === 'DELETE') {
+                const adminKey = request.headers.get('X-Admin-Key');
+                if (!await isAuthorized(adminKey, env)) {
+                    return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
+                }
+                let body;
+                try { body = await readJsonBody(request, MAX_BODY_SIZE); }
+                catch (e) { return jsonResponse({ error: 'Invalid request' }, 400, corsHeaders); }
+
+                const targetFp = body && body.fp;
+                const targetIp = body && body.ip;
+                if (!targetFp && !targetIp) {
+                    return jsonResponse({ error: 'Need fp or ip' }, 400, corsHeaders);
+                }
+                await removeBan(env, targetFp, targetIp);
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
 
