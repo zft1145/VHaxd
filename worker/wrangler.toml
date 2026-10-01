@@ -1,7 +1,10 @@
 name = "vhax-download"
 main = "worker.js"
 compatibility_date = "2024-01-01"
-workers_dev = true
+
+# 只用自定义域 https://vhaxt.zft1145.top 对外服务，关闭 workers.dev 子域，减少暴露面。
+# 如需临时调试，改成 true 再部署，但调试完请改回来。
+workers_dev = false
 
 # Cloudflare KV 命名空间绑定
 [[kv_namespaces]]
@@ -9,5 +12,23 @@ binding = "CONFIG_KV"
 id = "3940dd3c4eed4cb3b1041cfbb6f130d5"
 preview_id = "3940dd3c4eed4cb3b1041cfbb6f130d5"
 
-# ⚠️ ADMIN_KEY 必须通过 secret 命令设置，禁止硬编码：
-# wrangler secret put ADMIN_KEY
+# ============ 密钥配置说明 ============
+# ADMIN_KEY 已废弃：管理密钥只从 KV 的 admin-key 读取，不再回落到环境变量
+# （回落到环境变量会在 KV 异常时让鉴权语义悄悄降级）。
+#
+# BOOTSTRAP_SECRET：/api/_init 的引导密钥。可选。
+#   - 不设置 → /api/_init 直接返回 404，接口等同于不存在（推荐，抢注窗口彻底关闭）
+#   - 需要重新初始化时才设置，用完建议删除：
+#       wrangler secret put BOOTSTRAP_SECRET
+#       wrangler secret delete BOOTSTRAP_SECRET
+#
+# 初始化调用示例（需要先设置 BOOTSTRAP_SECRET）：
+#   curl -X POST https://vhaxt.zft1145.top/api/_init \
+#     -H "Content-Type: application/json" \
+#     -d '{"bootstrap":"<BOOTSTRAP_SECRET>","newKey":"<32位以上、至少10个不同字符的新密钥>"}'
+#
+# 管理密钥强度要求：32-128 位，且至少 10 个不同字符。
+# 现有线上密钥为 14 位，不符合新规则，因此：
+#   - 密钥校验/登录仍能用旧密钥（校验不检查长度）
+#   - 但用 /api/admin/change-key 轮换时必须提供 ≥32 位的新密钥
+# 建议尽快轮换到 32 位以上，14 位密钥的暴力破解空间偏小。
