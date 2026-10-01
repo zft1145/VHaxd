@@ -2,17 +2,21 @@
  * VHax 下载站后端 API
  * 部署域名：https://vhaxt.zft1145.top
  *
- * 安全设计要点（对应本轮修复 1-10）：
- *  1. 已删除无鉴权的 /api/_diag，不再对外泄露密钥长度/来源信息
- *  2. 失败计数改为「IP + 指纹」双维度，且锁定窗口取固定起点（续打不刷新 TTL）
- *  3. 只信任 CF-Connecting-IP，不再信任客户端可伪造的 X-Real-IP
- *  4. /api/_init 必须携带 env.BOOTSTRAP_SECRET，未配置该 secret 时接口不存在
- *  5. CORS 改为精确 origin 白名单；带管理密钥但 Origin 不在白名单的请求直接 403
- *  6. 限流附加「同 isolate 内存计数器」作为并发兜底
- *  7. 所有安全相关 KV 操作 fail-closed：KV 异常一律 503，绝不放过
- *  8. 管理密钥下限提高到 32 位并检查字符多样性
- *  9. 密钥来源统一为 X-Admin-Key 请求头（GET 查询串仅作过渡兼容）
- * 10. 新增审计日志：密钥轮换、配置变更、锁定事件均落盘，并提供查询接口
+ * 本文件说明（安全设计）：
+ *  1. 无鉴权诊断接口已删除，不对外泄露密钥长度/来源信息
+ *  2. 失败计数按「IP + 指纹 + 被提交的凭据」三个维度，锁定窗口取固定起点
+ *     （续打不会刷新 TTL，15 分钟后自动解锁）；正确密钥不参与失败计数
+ *  3. 只信任 CF-Connecting-IP，不信任客户端可伪造的 X-Real-IP
+ *  4. /api/_init 必须携带 env.BOOTSTRAP_SECRET，未配置时该接口不存在
+ *  5. CORS 精确 origin 白名单；管理写操作若带非法 Origin 直接 403
+ *  6. 限流叠加同 isolate 内存计数器做并发兜底
+ *  7. 安全相关 KV 操作 fail-closed：KV 异常一律 503，绝不放过
+ *  8. 管理密钥下限 32 位并检查字符多样性
+ *  9. 密钥统一走 X-Admin-Key 请求头（GET 查询串仅作过渡兼容）
+ * 10. 审计日志：配置变更 / 密钥轮换 / 鉴权失败 / 锁定事件
+ *
+ * 鉴权是「轻度」的：正确密钥直接放行，只有失败尝试才累计并触发锁定。
+ * 管理员正常刷新页面、保存配置、看审计，永远不会被限流或锁定踢出去。
  *
  * 环境变量 / 绑定：
  *  - CONFIG_KV        ：KV 命名空间（必需）
@@ -20,8 +24,7 @@
  */
 
 // ============ 常量 ============
-// 注意：DEFAULT_CONFIG 是「KV 尚未写入配置」时的兜底，必须与线上实际版本保持同步，
-// 否则 KV 异常时前端会静默回落到旧版本链接，用户会下到旧包。
+// DEFAULT_CONFIG 必须与线上实际版本保持同步，否则 KV 异常时前端会回落到旧版本链接
 const DEFAULT_CONFIG = {
     latestVersion: 'V1.0.19',
     moduleMode: 'version',    // 'version' 或 'url'
@@ -55,21 +58,22 @@ const MIN_ADMIN_KEY_LENGTH = 32;
 const MAX_ADMIN_KEY_LENGTH = 128;
 const MIN_ADMIN_KEY_DISTINCT_CHARS = 10;
 
-// 限流窗口
+// 限流额度
+// 原则：严格额度只用于「失败」和真正的敏感操作；正常管理动作走宽额度。
 const RL_WINDOW_SEC = 60;
-const RL_MAX_VERIFY = 10;      // 每分钟每 IP 的登录尝试上限
-const RL_MAX_WRITE = 20;
-const RL_MAX_CHANGE_KEY = 5;   // 每小时每 IP 的改密上限
-const RL_MAX_AUDIT_READ = 30;
+const RL_MAX_VERIFY_FAIL = 10;      // 每分钟每 IP 的失败尝试上限（爆破防线）
+const RL_MAX_ADMIN_OK = 240;        // 每小时每 IP 的「正确密钥操作」上限
+const RL_MAX_WRITE = 60;            // 每小时每 IP 的配置写入上限
+const RL_MAX_CHANGE_KEY = 5;        // 每小时每 IP 的改密上限
+const RL_MAX_CFG_READ = 120;        // 每分钟每指纹的公开配置读取上限
 
-// 失败锁定：IP 维度与指纹维度各自计数，任一超阈值即锁定
+// 失败锁定
 const FAIL_LOCK_THRESHOLD = 5;
 const FAIL_LOCK_DURATION = 900;      // 15 分钟
-const FAIL_COUNT_TTL = 3600;         // 计数保留 1 小时；窗口起点固定，续打不会延长锁定
+const FAIL_COUNT_TTL = 3600;         // 计数保留 1 小时；窗口起点固定，续打不延长锁定
 
 // ============ CORS：精确 origin 白名单 ============
-// 只有列表内的 origin 才被信任。不再使用「*.zft1145.top / *.xtz1.top」后缀匹配，
-// 否则任一子域被接管或存在 XSS，都能读走管理密钥并跨域改写配置。
+// 不使用后缀匹配，否则任一子域被接管或存在 XSS，都能读走管理密钥并跨域改写配置。
 const ALLOWED_ORIGINS = [
     'https://vhaxt.zft1145.top',
     'https://www.zft1145.top',
@@ -100,7 +104,6 @@ function getCorsHeaders(request) {
     const origin = request.headers.get('Origin') || '';
     const headers = {
         'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-        // 统一鉴权入口：管理密钥只走请求头，不再进 JSON body
         'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key',
         'Access-Control-Max-Age': '86400',
         'Vary': 'Origin'
@@ -111,7 +114,7 @@ function getCorsHeaders(request) {
     return Object.assign(headers, SECURITY_HEADERS);
 }
 
-// ============ 工具函数 ============
+// ============ 基础工具 ============
 function jsonResponse(data, status, extraHeaders) {
     return new Response(JSON.stringify(data), {
         status: status,
@@ -122,12 +125,12 @@ function jsonResponse(data, status, extraHeaders) {
     });
 }
 
-// 只信任 CF 托管头。X-Real-IP 可被客户端任意伪造，此前会导致限流与锁定被整体绕过。
+// 只信任 CF 托管头（X-Real-IP 客户端可任意伪造）
 function getClientIP(request) {
     return request.headers.get('CF-Connecting-IP') || '0.0.0.0';
 }
 
-// 指纹：UA + Accept-Language（+ CF 提供的国家码）做 SHA-256，不落原始值
+// 指纹：UA + Accept-Language + 国家码，做 SHA-256，不落原始值
 async function getClientFingerprint(request) {
     const ua = (request.headers.get('User-Agent') || '').slice(0, 256);
     const lang = (request.headers.get('Accept-Language') || '').slice(0, 128);
@@ -152,9 +155,18 @@ async function readJsonBody(request, maxSize) {
     }
 }
 
+// ---- KV：安全相关读写一律 fail-closed，抛出即由上层转 503 ----
+async function kvGet(env, key, type) {
+    if (!env || !env.CONFIG_KV) throw new Error('KV_UNAVAILABLE');
+    return type ? env.CONFIG_KV.get(key, type) : env.CONFIG_KV.get(key);
+}
+
+async function kvPut(env, key, value, options) {
+    if (!env || !env.CONFIG_KV) throw new Error('KV_UNAVAILABLE');
+    return env.CONFIG_KV.put(key, value, options);
+}
+
 // ---- 限流：KV 维度 + 同 isolate 内存维度 ----
-// 说明：KV 本身不支持原子自增，跨边缘并发仍可能略微穿透；因此叠加一层内存计数器兜底。
-// 若需严格限流，应改用 Durable Object 或 Cloudflare Rate Limiting binding。
 const memoryBuckets = new Map();
 
 function memoryRateLimit(bucketKey, max, windowSec) {
@@ -172,17 +184,6 @@ function memoryRateLimit(bucketKey, max, windowSec) {
     return true;
 }
 
-// 安全相关 KV 读取一律 fail-closed：抛出即由上层转 503
-async function kvGet(env, key, type) {
-    if (!env || !env.CONFIG_KV) throw new Error('KV_UNAVAILABLE');
-    return type ? env.CONFIG_KV.get(key, type) : env.CONFIG_KV.get(key);
-}
-
-async function kvPut(env, key, value, options) {
-    if (!env || !env.CONFIG_KV) throw new Error('KV_UNAVAILABLE');
-    return env.CONFIG_KV.put(key, value, options);
-}
-
 async function checkRateLimit(env, identity, action, max, windowSec) {
     if (!memoryRateLimit('rl:' + action + ':' + identity, max, windowSec)) {
         return { allowed: false };
@@ -190,7 +191,7 @@ async function checkRateLimit(env, identity, action, max, windowSec) {
     const now = Math.floor(Date.now() / 1000);
     const bucket = Math.floor(now / windowSec);
     const kvKey = 'rl:' + action + ':' + identity + ':' + bucket;
-    const v = await kvGet(env, kvKey);          // 失败会抛 → fail-closed
+    const v = await kvGet(env, kvKey);
     const current = v ? parseInt(v, 10) || 0 : 0;
     if (current >= max) return { allowed: false };
     await kvPut(env, kvKey, String(current + 1), {
@@ -199,7 +200,12 @@ async function checkRateLimit(env, identity, action, max, windowSec) {
     return { allowed: true, remaining: max - current - 1 };
 }
 
-// ---- 失败锁定：IP + 指纹 双维度 ----
+// 成功操作走的宽额度桶（1 小时窗口），与失败尝试完全分离
+async function checkOkQuota(env, ip, action, max) {
+    return checkRateLimit(env, ip, action, max, 3600);
+}
+
+// ---- 失败锁定：IP / 指纹 / 凭据 ----
 function normalizeIdPart(value) {
     return String(value || 'unknown').replace(/[^a-zA-Z0-9.:_-]/g, '_').slice(0, 64);
 }
@@ -212,9 +218,9 @@ function failKeyFp(fingerprint) {
     return 'fail:fp:' + normalizeIdPart(fingerprint);
 }
 
-// 第三个维度：被提交的那份凭据自身。只对「被提交的值」计数，
-// 不会牵连其它凭据 —— 因此无法伪造陌生密钥把真实管理员的登录路径锁死。
-// 作用是让「同时轮换 IP + UA」的爆破者仍然撞在同一本账上。
+// 第三个维度：被提交的那份凭据。只对「被提交的值」计数，不牵连其它凭据，
+// 因此无法用陌生密钥把真实管理员的登录路径锁死；
+// 但「同时轮换 IP + UA」的爆破者仍然撞在同一本账上。
 function failKeyAccount(keyHash) {
     if (!keyHash) return null;
     return 'fail:acct:' + normalizeIdPart(keyHash);
@@ -227,14 +233,13 @@ async function readLockEntry(env, key) {
     return raw;
 }
 
-// 锁定窗口起点固定在首次失败时刻：攻击者持续打也不会把窗口越推越远。
+// 窗口起点固定在首次失败时刻，持续攻击也不会把窗口越推越远
 function isEntryLocked(entry) {
     if (!entry || entry.count < FAIL_LOCK_THRESHOLD) return false;
     const elapsed = Math.floor(Date.now() / 1000) - entry.firstAt;
     return elapsed < FAIL_LOCK_DURATION;
 }
 
-// 锁定检查顺序：IP → 指纹 → 被提交的凭据。三者任一超阈值即锁定。
 async function getLockState(env, ip, fingerprint, accountKey) {
     const candidates = [
         { key: failKeyIp(ip), scope: 'ip' },
@@ -255,7 +260,17 @@ async function getLockState(env, ip, fingerprint, accountKey) {
     return { locked: false };
 }
 
-// 返回 { locked } 表示本次失败是否直接触发锁定
+// 这个来源此前有没有失败记录？没有就直接跳过锁定检查（正确密钥零开销）
+async function hasFailureRecord(env, ip, fingerprint, accountKey) {
+    const keys = [failKeyIp(ip), failKeyFp(fingerprint), failKeyAccount(accountKey)];
+    for (const key of keys) {
+        if (!key) continue;
+        const entry = await readLockEntry(env, key);
+        if (entry && entry.count > 0) return true;
+    }
+    return false;
+}
+
 async function recordFailure(env, ip, fingerprint, accountKey) {
     const now = Math.floor(Date.now() / 1000);
     const keys = [failKeyIp(ip), failKeyFp(fingerprint), failKeyAccount(accountKey)];
@@ -265,18 +280,17 @@ async function recordFailure(env, ip, fingerprint, accountKey) {
         const entry = await readLockEntry(env, key);
         let next;
         if (!entry || (now - entry.firstAt) >= FAIL_LOCK_DURATION) {
-            next = { count: 1, firstAt: now };            // 窗口已过，重新起算
+            next = { count: 1, firstAt: now };
         } else {
             next = { count: entry.count + 1, firstAt: entry.firstAt };
         }
-        // 窗口起点固定，TTL 只保证字段不过期，不延长锁定
         await kvPut(env, key, JSON.stringify(next), { expirationTtl: FAIL_COUNT_TTL });
         if (next.count >= FAIL_LOCK_THRESHOLD) locked = true;
     }
     return { locked: locked };
 }
 
-// 只在成功时清零；凭据维度不清零，避免用一次正确请求把之前的失败记录洗掉
+// 只在成功时清零 IP / 指纹两个维度
 async function clearFailures(env, ip, fingerprint) {
     await kvPut(env, failKeyIp(ip), JSON.stringify({ count: 0, firstAt: 0 }), {
         expirationTtl: 60
@@ -286,6 +300,7 @@ async function clearFailures(env, ip, fingerprint) {
     });
 }
 
+// ============ 校验 / 摘要 ============
 function isValidHttpUrl(str) {
     if (typeof str !== 'string' || str.length === 0 || str.length > MAX_URL_LENGTH) return false;
     try {
@@ -310,55 +325,51 @@ function isAcceptableKey(key) {
     if (typeof key !== 'string') return false;
     const len = key.length;
     if (len < MIN_ADMIN_KEY_LENGTH || len > MAX_ADMIN_KEY_LENGTH) return false;
-    const distinct = new Set(key).size;
-    return distinct >= MIN_ADMIN_KEY_DISTINCT_CHARS;
+    return new Set(key).size >= MIN_ADMIN_KEY_DISTINCT_CHARS;
 }
 
-// 审计/日志只记录密钥指纹，绝不记录明文
-async function keyFingerprint(key) {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(key)));
+async function sha256Hex(input, take) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
     return Array.from(new Uint8Array(digest))
         .map(function (b) { return b.toString(16).padStart(2, '0'); })
         .join('')
-        .slice(0, 12);
+        .slice(0, take);
 }
 
-// 用于「凭据维度」失败计数的轻量摘要（截断更短，只做去重标识）
-async function credentialHash(key) {
-    if (typeof key !== 'string' || !key) return null;
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-    return Array.from(new Uint8Array(digest))
-        .map(function (b) { return b.toString(16).padStart(2, '0'); })
-        .join('')
-        .slice(0, 24);
+// 审计只记录密钥指纹，绝不记录明文
+function keyFingerprint(key) {
+    return sha256Hex(String(key), 12);
+}
+
+function credentialHash(key) {
+    if (typeof key !== 'string' || !key) return Promise.resolve(null);
+    return sha256Hex(key, 24);
 }
 
 async function appendAudit(env, action, request, extra) {
     try {
-        const ip = getClientIP(request);
         const entry = Object.assign({
             at: new Date().toISOString(),
             action: action,
-            ip: ip
+            ip: getClientIP(request)
         }, extra || {});
         const list = await kvGet(env, AUDIT_KEY, 'json');
         const arr = Array.isArray(list) ? list : [];
         arr.unshift(entry);
         await kvPut(env, AUDIT_KEY, JSON.stringify(arr.slice(0, AUDIT_MAX_ENTRIES)));
     } catch (e) {
-        // 审计写入失败不影响主流程，但也不能因为审计失败而放行鉴权
+        // 审计写失败不影响主流程，但也不会因此放行鉴权
     }
 }
 
 async function isAuthorized(provided, env) {
     if (typeof provided !== 'string' || !provided) return false;
-    const expected = await kvGet(env, ADMIN_KEY_KEY);   // 失败会抛 → fail-closed
+    const expected = await kvGet(env, ADMIN_KEY_KEY);
     if (typeof expected !== 'string' || !expected) return false;
-    // 不再回落到 env.ADMIN_KEY：避免 KV 异常时鉴权语义悄悄降级
     return safeEqual(provided, expected);
 }
 
-// 统一取密钥：优先请求头；GET 查询串仅作过渡兼容（会进访问日志，不推荐）
+// 统一取密钥：优先请求头，GET 查询串仅作过渡兼容
 function extractAdminKey(request, url) {
     const headerKey = request.headers.get('X-Admin-Key');
     if (headerKey) return headerKey;
@@ -385,9 +396,7 @@ export default {
         try {
             const fingerprint = await getClientFingerprint(request);
 
-            // ===== 管理类路径：严格 Origin 校验 =====
-            // 带管理密钥（或任何写操作）的浏览器请求，Origin 必须在白名单内。
-            // 这堵死了「任一子域 XSS 偷走 localStorage 密钥 → 跨域改写配置」的路径。
+            // 管理类路径：带非法 Origin 的浏览器请求直接拒绝。
             // 非浏览器客户端（curl/脚本）没有 Origin 头，不受影响。
             const isAdminPath = path.indexOf('/api/admin') === 0
                 || path === '/api/_init'
@@ -398,15 +407,14 @@ export default {
                 return jsonResponse({ error: 'Origin not allowed' }, 403, corsHeaders);
             }
 
-            // 注：/api/_diag 已彻底删除，不再对外暴露密钥长度与来源信息
+            // 无鉴权诊断接口已删除
             if (path === '/api/_diag') {
                 return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
             }
 
-            // ===== 一次性初始化密钥（需 BOOTSTRAP_SECRET）=====
+            // ===== 一次性初始化（需 BOOTSTRAP_SECRET）=====
             if (path === '/api/_init' && request.method === 'POST') {
                 const bootstrapSecret = env.BOOTSTRAP_SECRET;
-                // 未配置引导密钥时，该接口等同于不存在，避免抢注
                 if (typeof bootstrapSecret !== 'string' || !bootstrapSecret) {
                     return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
                 }
@@ -442,7 +450,7 @@ export default {
             // ===== 配置读取 / 写入 =====
             if (path === '/api/config') {
                 if (request.method === 'GET') {
-                    const rl = await checkRateLimit(env, fingerprint, 'cfg-read', 60, 60);
+                    const rl = await checkRateLimit(env, fingerprint, 'cfg-read', RL_MAX_CFG_READ, 60);
                     if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
                     let config = DEFAULT_CONFIG;
                     const stored = await kvGet(env, CONFIG_KEY, 'json');
@@ -451,17 +459,20 @@ export default {
                 }
 
                 if (request.method === 'PUT') {
-                    const rl = await checkRateLimit(env, ip, 'cfg-write', RL_MAX_WRITE, 60);
+                    // 轻量额度：每小时 60 次，正常改配置远用不到
+                    const rl = await checkOkQuota(env, ip, 'admin-write', RL_MAX_WRITE);
                     if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
 
-                    // 先判锁定，再验密钥：被锁定时直接拒绝，避免验证开销
                     const adminKey = extractAdminKey(request, url);
                     const accountKey = await credentialHash(adminKey);
-                    const lock = await getLockState(env, ip, fingerprint, accountKey);
-                    if (lock.locked) {
-                        return jsonResponse({ error: 'Locked' }, 429, Object.assign({
-                            'Retry-After': String(lock.retryAfter)
-                        }, corsHeaders));
+
+                    if (await hasFailureRecord(env, ip, fingerprint, accountKey)) {
+                        const lock = await getLockState(env, ip, fingerprint, accountKey);
+                        if (lock.locked) {
+                            return jsonResponse({ error: 'Locked' }, 429, Object.assign({
+                                'Retry-After': String(lock.retryAfter)
+                            }, corsHeaders));
+                        }
                     }
 
                     let ok = false;
@@ -503,7 +514,6 @@ export default {
                     if (cleanConfig.moduleMode !== 'url' && cleanConfig.moduleMode !== 'version') {
                         return jsonResponse({ error: 'moduleMode must be url or version' }, 400, corsHeaders);
                     }
-
                     if (!cleanConfig.latestVersion) {
                         return jsonResponse({ error: 'Missing field: latestVersion' }, 400, corsHeaders);
                     }
@@ -545,29 +555,28 @@ export default {
                 }, corsHeaders));
             }
 
-            // ===== 密钥验证 =====
+            // ===== 密钥验证（轻度）=====
             // GET  /api/admin/verify?key=xxx   （URL 方式，供后台页面使用）
             // POST /api/admin/verify + X-Admin-Key 头（脚本方式，兼容 body.key）
             if (path === '/api/admin/verify' && (request.method === 'POST' || request.method === 'GET')) {
-                const rl = await checkRateLimit(env, ip, 'verify', RL_MAX_VERIFY, RL_WINDOW_SEC);
-                if (!rl.allowed) {
-                    return jsonResponse({ success: false, error: 'Too Many Requests' }, 429, corsHeaders);
-                }
-
                 let key = extractAdminKey(request, url);
                 if (request.method === 'POST' && !key) {
                     let body;
                     try { body = await readJsonBody(request, MAX_BODY_SIZE); }
                     catch (e) { return jsonResponse({ success: false }, 400, corsHeaders); }
-                    key = body && body.key;      // 兼容旧调用，但推荐改用请求头
+                    key = body && body.key;
                 }
 
                 const accountKey = await credentialHash(key);
-                const lock = await getLockState(env, ip, fingerprint, accountKey);
-                if (lock.locked) {
-                    return jsonResponse({ success: false, error: 'Locked' }, 429, Object.assign({
-                        'Retry-After': String(lock.retryAfter)
-                    }, corsHeaders));
+
+                // 只有「已有失败记录」的来源才检查锁定；正确密钥不受任何人牵连
+                if (await hasFailureRecord(env, ip, fingerprint, accountKey)) {
+                    const lock = await getLockState(env, ip, fingerprint, accountKey);
+                    if (lock.locked) {
+                        return jsonResponse({ success: false, error: 'Locked' }, 429, Object.assign({
+                            'Retry-After': String(lock.retryAfter)
+                        }, corsHeaders));
+                    }
                 }
 
                 let ok = false;
@@ -576,26 +585,34 @@ export default {
                 } catch (e) {
                     return jsonResponse({ success: false, error: 'Service unavailable' }, 503, corsHeaders);
                 }
-                if (!ok) {
-                    const res = await recordFailure(env, ip, fingerprint, accountKey);
-                    await appendAudit(env, 'auth_failed', request, { path: path });
-                    if (res.locked) {
-                        await appendAudit(env, 'locked', request, { scope: 'ip_fingerprint_or_credential' });
-                        return jsonResponse({ success: false, error: 'Locked' }, 429, Object.assign({
-                            'Retry-After': String(FAIL_LOCK_DURATION)
-                        }, corsHeaders));
+
+                if (ok) {
+                    const quota = await checkOkQuota(env, ip, 'admin-ok', RL_MAX_ADMIN_OK);
+                    if (!quota.allowed) {
+                        return jsonResponse({ success: false, error: 'Too Many Requests' }, 429, corsHeaders);
                     }
-                    return jsonResponse({ success: false }, 401, corsHeaders);
+                    await clearFailures(env, ip, fingerprint);
+                    return jsonResponse({ success: true }, 200, corsHeaders);
                 }
-                await clearFailures(env, ip, fingerprint);
-                return jsonResponse({ success: true }, 200, corsHeaders);
+
+                // 只有失败的密钥才进入严格桶 + 失败计数
+                const rl = await checkRateLimit(env, ip, 'verify-fail', RL_MAX_VERIFY_FAIL, RL_WINDOW_SEC);
+                if (!rl.allowed) {
+                    return jsonResponse({ success: false, error: 'Too Many Requests' }, 429, corsHeaders);
+                }
+                const res = await recordFailure(env, ip, fingerprint, accountKey);
+                await appendAudit(env, 'auth_failed', request, { path: path });
+                if (res.locked) {
+                    await appendAudit(env, 'locked', request, { scope: 'ip_fingerprint_or_credential' });
+                    return jsonResponse({ success: false, error: 'Locked' }, 429, Object.assign({
+                        'Retry-After': String(FAIL_LOCK_DURATION)
+                    }, corsHeaders));
+                }
+                return jsonResponse({ success: false }, 401, corsHeaders);
             }
 
             // ===== 修改密钥 =====
             if (path === '/api/admin/change-key' && request.method === 'POST') {
-                const rl = await checkRateLimit(env, ip, 'change-key', RL_MAX_CHANGE_KEY, 3600);
-                if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
-
                 let body;
                 try { body = await readJsonBody(request, MAX_BODY_SIZE); }
                 catch (e) { return jsonResponse({ error: 'Invalid request' }, 400, corsHeaders); }
@@ -604,11 +621,13 @@ export default {
                 const newKey = body && body.newKey;
                 const accountKey = await credentialHash(oldKey);
 
-                const lock = await getLockState(env, ip, fingerprint, accountKey);
-                if (lock.locked) {
-                    return jsonResponse({ error: 'Locked' }, 429, Object.assign({
-                        'Retry-After': String(lock.retryAfter)
-                    }, corsHeaders));
+                if (await hasFailureRecord(env, ip, fingerprint, accountKey)) {
+                    const lock = await getLockState(env, ip, fingerprint, accountKey);
+                    if (lock.locked) {
+                        return jsonResponse({ error: 'Locked' }, 429, Object.assign({
+                            'Retry-After': String(lock.retryAfter)
+                        }, corsHeaders));
+                    }
                 }
 
                 let ok = false;
@@ -624,6 +643,10 @@ export default {
                         res.locked ? 429 : 401, corsHeaders);
                 }
 
+                // 改密是敏感操作，保留独立严格额度
+                const rl = await checkRateLimit(env, ip, 'change-key', RL_MAX_CHANGE_KEY, 3600);
+                if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
+
                 if (!isAcceptableKey(newKey)) {
                     return jsonResponse({
                         error: 'New key must be ' + MIN_ADMIN_KEY_LENGTH + '-' + MAX_ADMIN_KEY_LENGTH +
@@ -637,18 +660,30 @@ export default {
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
 
-            // ===== 审计日志（需管理密钥）=====
+            // ===== 审计日志（需管理密钥，走宽额度）=====
             if (path === '/api/admin/audit' && request.method === 'GET') {
-                const rl = await checkRateLimit(env, ip, 'audit-read', RL_MAX_AUDIT_READ, 60);
-                if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
+                const key = extractAdminKey(request, url);
+                const accountKey = await credentialHash(key);
+
+                if (await hasFailureRecord(env, ip, fingerprint, accountKey)) {
+                    const lock = await getLockState(env, ip, fingerprint, accountKey);
+                    if (lock.locked) {
+                        return jsonResponse({ error: 'Locked' }, 429, Object.assign({
+                            'Retry-After': String(lock.retryAfter)
+                        }, corsHeaders));
+                    }
+                }
 
                 let ok = false;
                 try {
-                    ok = await isAuthorized(extractAdminKey(request, url), env);
+                    ok = await isAuthorized(key, env);
                 } catch (e) {
                     return jsonResponse({ error: 'Service unavailable' }, 503, corsHeaders);
                 }
                 if (!ok) return jsonResponse({ error: 'Unauthorized' }, 401, corsHeaders);
+
+                const rl = await checkOkQuota(env, ip, 'admin-read', RL_MAX_ADMIN_OK);
+                if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
 
                 const list = await kvGet(env, AUDIT_KEY, 'json');
                 return jsonResponse({ entries: Array.isArray(list) ? list : [] }, 200, corsHeaders);
