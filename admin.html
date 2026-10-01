@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <!-- 双保险：管理密钥出现在 URL 上时，绝不通过 Referer 外泄 -->
-    <meta name="referrer" content="no-referrer">
     <title>管理后台</title>
     <style>
         :root {
@@ -57,8 +55,7 @@
             font-weight: 500;
         }
         input[type="text"],
-        input[type="url"],
-        input[type="password"] {
+        input[type="url"] {
             width: 100%;
             padding: 10px 12px;
             background: #081424;
@@ -74,7 +71,7 @@
             border-color: var(--accent);
             box-shadow: 0 0 0 3px rgba(47, 143, 255, 0.15);
         }
-        .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+        .actions { display: flex; gap: 10px; margin-top: 20px; }
         button {
             padding: 10px 20px;
             background: var(--accent);
@@ -90,8 +87,6 @@
         button:hover { background: var(--accent-bright); box-shadow: 0 0 20px rgba(47, 143, 255, 0.4); }
         button:active { transform: scale(0.97); }
         button:disabled { opacity: 0.5; cursor: not-allowed; }
-        .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text-dim); }
-        .btn-ghost:hover { background: rgba(47,143,255,0.1); box-shadow: none; }
         .toast {
             position: fixed;
             top: 24px;
@@ -109,9 +104,7 @@
         .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
         .toast.success { background: var(--success); color: #052010; }
         .toast.error { background: var(--danger); color: white; }
-
         #panel[hidden], #loading[hidden] { display: none; }
-
         #loading {
             position: fixed;
             inset: 0;
@@ -123,7 +116,6 @@
             color: var(--text-dim);
             z-index: 10;
         }
-
         .mode-switch {
             display: flex;
             gap: 8px;
@@ -164,24 +156,11 @@
             line-height: 1.5;
         }
         .preview-box .accent { color: var(--accent-bright); font-weight: 600; }
-        .audit-list {
-            max-height: 260px;
-            overflow-y: auto;
-            font-size: 11px;
-            font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
-            line-height: 1.9;
-            color: var(--text-dim);
-        }
-        .audit-list .a-time { color: var(--text); }
-        .audit-list .a-act { color: var(--accent-bright); font-weight: 600; }
-        .audit-list .a-bad { color: var(--danger); font-weight: 600; }
-        .key-row { display: flex; gap: 10px; align-items: flex-end; }
-        .key-row .field { flex: 1; margin-bottom: 0; }
     </style>
 </head>
 <body>
 
-<div id="loading">正在验证…</div>
+<div id="loading">正在验证...</div>
 
 <div class="container" id="panel" hidden>
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
@@ -189,7 +168,7 @@
             <h1>VHax 配置管理</h1>
             <p class="subtitle">修改下载链接与版本信息，保存后立即生效</p>
         </div>
-        <button type="button" id="logoutBtn" class="btn-ghost" style="padding:6px 14px; font-size:11px;">登出</button>
+        <button type="button" id="logoutBtn" style="padding:6px 14px; font-size:11px; background:transparent; border:1px solid var(--border); color:var(--text-dim);">登出</button>
     </div>
 
     <form id="configForm">
@@ -214,7 +193,7 @@
 
                 <div id="moduleVersionBlock">
                     <div class="preview-box">
-                        实际下载链接：<span class="accent" id="urlPreview">https://plum.now61.cn/f/L6MUy/VHax_1.0.19.apk</span>
+                        实际下载链接：<span class="accent" id="urlPreview">https://plum.now61.cn/f/L6MUy/VHax_1.0.15.apk</span>
                     </div>
                 </div>
 
@@ -262,31 +241,9 @@
 
         <div class="actions">
             <button type="submit" id="saveBtn">保存配置</button>
-            <button type="button" id="reloadBtn" class="btn-ghost">重新加载</button>
+            <button type="button" id="reloadBtn" style="background:transparent;border:1px solid var(--border);color:var(--text-dim);">重新加载</button>
         </div>
     </form>
-
-    <div class="card">
-        <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">轮换管理密钥</h3>
-        <div class="key-row">
-            <div class="field">
-                <label for="newKeyInput">新密钥（≥32 位，至少 10 个不同字符）</label>
-                <input type="password" id="newKeyInput" autocomplete="new-password" placeholder="新密钥">
-            </div>
-            <button type="button" id="changeKeyBtn">轮换</button>
-        </div>
-        <p style="font-size:11px;color:var(--text-dim);margin-top:10px;line-height:1.6;">
-            轮换后旧地址立即失效，请用新密钥重新访问本页（<code>?key=新密钥</code>）。
-        </p>
-    </div>
-
-    <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <h3 style="font-size: 13px; color: var(--text-dim); font-weight: 600;">审计日志（最近 50 条）</h3>
-            <button type="button" id="auditRefreshBtn" class="btn-ghost" style="padding:5px 12px;font-size:11px;">刷新</button>
-        </div>
-        <div class="audit-list" id="auditList">加载中…</div>
-    </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -297,8 +254,9 @@
 
     const API_BASE = 'https://vhaxt.zft1145.top';
     const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
-    // 鉴权失败一律整页跳转，不在页面留下任何提示
-    const DECOY_URL = 'https://example.com';
+    const REDIRECT_URL = 'https://example.com';
+
+    const SS_KEY = 'vhax_admin_key_temp';
 
     const loadingEl = document.getElementById('loading');
     const panelEl = document.getElementById('panel');
@@ -311,28 +269,6 @@
     const moduleUrlRawInput = document.getElementById('moduleUrlRaw');
     const urlPreview = document.getElementById('urlPreview');
     const latestVersionInput = document.getElementById('latestVersion');
-    const auditListEl = document.getElementById('auditList');
-    const newKeyInput = document.getElementById('newKeyInput');
-
-    // ===== 密钥：只从 URL 读取，不再落地存储 =====
-    let ADMIN_KEY = '';
-
-    function readKeyFromUrl() {
-        const params = new URLSearchParams(window.location.search);
-        return (params.get('key') || '').trim();
-    }
-
-    // 从地址栏抹掉密钥，避免截图、分享、历史记录二次泄露
-    function scrubKeyFromUrl() {
-        try {
-            window.history.replaceState(null, '', window.location.pathname + window.location.hash);
-        } catch (e) { /* 忽略 */ }
-    }
-
-    function decoy() {
-        try { window.location.replace(DECOY_URL); }
-        catch (e) { window.location.href = DECOY_URL; }
-    }
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -345,29 +281,37 @@
         toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2500);
     }
 
-    // 统一 fetch 包装：密钥统一走请求头，401/403 由调用方触发跳转
-    function apiFetch(path, options) {
-        const opts = Object.assign({ cache: 'no-store' }, options || {});
-        opts.headers = Object.assign({ 'X-Admin-Key': ADMIN_KEY }, opts.headers || {});
-        return fetch(API_BASE + path, opts).then(function (res) {
-            if (!res.ok) {
-                const err = new Error('HTTP ' + res.status);
-                err.status = res.status;
-                if (res.status === 429) {
-                    const ra = parseInt(res.headers.get('Retry-After') || '0', 10);
-                    err.retryAfter = ra > 0 ? ra : 900;
-                }
-                throw err;
-            }
-            return res.json();
-        });
-    }
-
     const OTHER_FIELDS = [
         'lowFrameworkUrl', 'lowPatchedUrl',
         'highFrameworkUrl', 'highPatchedUrl',
         'backupFrameworkUrl', 'backupPatchedUrl'
     ];
+
+    // ===== 跳转 =====
+    function redirectOut() {
+        window.location.replace(REDIRECT_URL);
+    }
+
+    // ===== 密钥存取（仅 sessionStorage，刷新保留，关标签页清除）=====
+    function getStoredKey() {
+        try { return sessionStorage.getItem(SS_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setStoredKey(key) {
+        try { if (key) sessionStorage.setItem(SS_KEY, key); } catch (e) {}
+    }
+    function clearStoredKey() {
+        try { sessionStorage.removeItem(SS_KEY); } catch (e) {}
+    }
+
+    // ===== 从 URL 读取 ?key=xxx =====
+    function getKeyFromUrl() {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('key') || '';
+        } catch (e) {
+            return '';
+        }
+    }
 
     // ===== 模式切换 =====
     function getMode() {
@@ -386,7 +330,7 @@
         updateUrlPreview();
     }
     function updateUrlPreview() {
-        const v = (latestVersionInput.value || 'V1.0.19').replace(/^V/i, '');
+        const v = (latestVersionInput.value || 'V1.0.15').replace(/^V/i, '');
         urlPreview.textContent = MODULE_VERSION_BASE + v + '.apk';
     }
 
@@ -394,31 +338,55 @@
     modeUrl.addEventListener('change', function () { setMode('url'); });
     latestVersionInput.addEventListener('input', updateUrlPreview);
 
-    // ===== 加载配置 =====
-    function loadConfig() {
-        return apiFetch('/api/config').then(function (cfg) {
-            latestVersionInput.value = cfg.latestVersion || '';
-            OTHER_FIELDS.forEach(function (f) {
-                const el = document.getElementById(f);
-                if (el) el.value = cfg[f] || '';
-            });
-            const mode = cfg.moduleMode === 'url' ? 'url' : 'version';
-            setMode(mode);
-            if (mode === 'url') {
-                moduleUrlRawInput.value = cfg.moduleUrl || '';
-            } else {
-                updateUrlPreview();
-            }
+    // ===== 验证 =====
+    function verifyKey(key) {
+        return fetch(API_BASE + '/api/admin/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: key })
+        }).then(function (res) {
+            if (!res.ok) throw new Error('Unauthorized');
+            return res.json();
+        }).then(function (data) {
+            if (!data.success) throw new Error('Unauthorized');
             return true;
         });
+    }
+
+    // ===== 加载配置 =====
+    function loadConfig() {
+        return fetch(API_BASE + '/api/config', { cache: 'no-store' })
+            .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(function (cfg) {
+                latestVersionInput.value = cfg.latestVersion || '';
+                OTHER_FIELDS.forEach(function (f) {
+                    const el = document.getElementById(f);
+                    if (el) el.value = cfg[f] || '';
+                });
+                const mode = cfg.moduleMode === 'url' ? 'url' : 'version';
+                setMode(mode);
+                if (mode === 'url') {
+                    moduleUrlRawInput.value = cfg.moduleUrl || '';
+                } else {
+                    updateUrlPreview();
+                }
+            })
+            .catch(function (e) {
+                toast('加载配置失败: ' + e.message, 'error');
+            });
     }
 
     // ===== 保存配置 =====
     function saveConfig(e) {
         e.preventDefault();
+        const key = getStoredKey();
+        if (!key) { redirectOut(); return; }
+
         const mode = getMode();
         const latestVersion = latestVersionInput.value.trim();
-
         if (!latestVersion) {
             toast('请填写版本号', 'error');
             latestVersionInput.focus();
@@ -428,7 +396,11 @@
         let moduleUrlValue = '';
         if (mode === 'url') {
             const u = moduleUrlRawInput.value.trim();
-            if (!u) { toast('请填写自定义链接', 'error'); moduleUrlRawInput.focus(); return; }
+            if (!u) {
+                toast('请填写自定义链接', 'error');
+                moduleUrlRawInput.focus();
+                return;
+            }
             if (!/^https?:\/\//i.test(u)) {
                 toast('链接必须以 http:// 或 https:// 开头', 'error');
                 moduleUrlRawInput.focus();
@@ -447,7 +419,11 @@
             const f = OTHER_FIELDS[i];
             const el = document.getElementById(f);
             const val = el.value.trim();
-            if (!val) { toast('请填写完整：' + f, 'error'); el.focus(); return; }
+            if (!val) {
+                toast('请填写完整：' + f, 'error');
+                el.focus();
+                return;
+            }
             payload[f] = val;
         }
 
@@ -455,151 +431,82 @@
         btn.disabled = true;
         btn.textContent = '保存中...';
 
-        apiFetch('/api/config', {
+        fetch(API_BASE + '/api/config', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Admin-Key': key
+            },
             body: JSON.stringify(payload)
+        }).then(function (res) {
+            if (res.status === 401 || res.status === 429) {
+                clearStoredKey();
+                redirectOut();
+                throw new Error('Redirecting');
+            }
+            if (!res.ok) {
+                return res.json().catch(function () { return {}; }).then(function (err) {
+                    throw new Error(err.error || ('HTTP ' + res.status));
+                });
+            }
+            return res.json();
         }).then(function () {
             toast('保存成功', 'success');
-            loadAudit();
         }).catch(function (err) {
-            if (err.status === 401 || err.status === 403) { decoy(); return; }
-            if (err.status === 429) {
-                toast('尝试过于频繁，请 ' + Math.ceil((err.retryAfter || 900) / 60) + ' 分钟后再试', 'error');
-                return;
+            if (err.message !== 'Redirecting') {
+                toast('保存失败: ' + err.message, 'error');
             }
-            if (err.status === 503) { toast('服务暂时不可用，请稍后重试', 'error'); return; }
-            toast('保存失败: ' + err.message, 'error');
         }).finally(function () {
             btn.disabled = false;
             btn.textContent = '保存配置';
         });
     }
 
-    // ===== 轮换密钥 =====
-    function changeKey() {
-        const newKey = newKeyInput.value.trim();
-        if (newKey.length < 32) {
-            toast('新密钥至少 32 位', 'error');
-            newKeyInput.focus();
-            return;
-        }
-        if (new Set(newKey).size < 10) {
-            toast('新密钥至少需要 10 个不同字符', 'error');
-            newKeyInput.focus();
-            return;
-        }
-
-        const btn = document.getElementById('changeKeyBtn');
-        btn.disabled = true;
-        btn.textContent = '轮换中...';
-
-        apiFetch('/api/admin/change-key', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ newKey: newKey })
-        }).then(function () {
-            newKeyInput.value = '';
-            ADMIN_KEY = newKey;
-            toast('密钥已轮换', 'success');
-            loadAudit();
-        }).catch(function (err) {
-            if (err.status === 401 || err.status === 403) { decoy(); return; }
-            if (err.status === 429) { toast('操作过于频繁，请稍后再试', 'error'); return; }
-            toast('轮换失败: ' + err.message, 'error');
-        }).finally(function () {
-            btn.disabled = false;
-            btn.textContent = '轮换';
-        });
+    function showPanel() {
+        loadingEl.hidden = true;
+        panelEl.hidden = false;
+        loadConfig();
     }
 
-    // ===== 审计日志 =====
-    const ACTION_LABELS = {
-        init: '初始化密钥',
-        key_rotated: '轮换密钥',
-        config_updated: '更新配置',
-        auth_failed: '鉴权失败',
-        locked: '触发锁定',
-        origin_rejected: '非法来源被拒',
-        init_rejected: '初始化被拒'
-    };
-
-    function loadAudit() {
-        return apiFetch('/api/admin/audit').then(function (data) {
-            const entries = (data && data.entries) || [];
-            if (!entries.length) {
-                auditListEl.textContent = '暂无记录';
-                return;
-            }
-            auditListEl.innerHTML = '';
-            entries.forEach(function (item) {
-                const isBad = item.action === 'auth_failed'
-                    || item.action === 'locked'
-                    || item.action === 'origin_rejected'
-                    || item.action === 'init_rejected';
-                const row = document.createElement('div');
-                const t = document.createElement('span');
-                t.className = 'a-time';
-                t.textContent = String(item.at || '').replace('T', ' ').slice(0, 19) + '  ';
-                const a = document.createElement('span');
-                a.className = isBad ? 'a-bad' : 'a-act';
-                a.textContent = ACTION_LABELS[item.action] || item.action;
-                const rest = document.createElement('span');
-                const detail = [];
-                if (item.ip) detail.push(item.ip);
-                if (item.latestVersion) detail.push('v=' + item.latestVersion);
-                if (item.moduleMode) detail.push('mode=' + item.moduleMode);
-                if (item.keyFp) detail.push('key#' + item.keyFp);
-                if (item.origin) detail.push(item.origin);
-                if (item.path) detail.push(item.path);
-                rest.textContent = '  ' + detail.join(' · ');
-                row.appendChild(t);
-                row.appendChild(a);
-                row.appendChild(rest);
-                auditListEl.appendChild(row);
-            });
-        }).catch(function (err) {
-            // 审计读取失败不跳转，避免次要接口故障把管理员踢出去
-            auditListEl.textContent = '加载失败（HTTP ' + (err.status || '?') + '）';
-        });
+    function doLogout() {
+        clearStoredKey();
+        redirectOut();
     }
 
-    logoutBtn.addEventListener('click', function () {
-        ADMIN_KEY = '';
-        decoy();
-    });
+    logoutBtn.addEventListener('click', doLogout);
     document.getElementById('configForm').addEventListener('submit', saveConfig);
-    document.getElementById('reloadBtn').addEventListener('click', function () {
-        loadConfig().then(function () {
-            toast('已重新加载', 'success');
-            loadAudit();
-        }).catch(function (err) {
-            if (err.status === 401 || err.status === 403) { decoy(); return; }
-            toast('加载配置失败: ' + err.message, 'error');
-        });
-    });
-    document.getElementById('changeKeyBtn').addEventListener('click', changeKey);
-    document.getElementById('auditRefreshBtn').addEventListener('click', loadAudit);
+    document.getElementById('reloadBtn').addEventListener('click', loadConfig);
 
-    // ===== 启动：URL 密钥鉴权，失败即跳转 =====
+    // ===== 初始化：只能通过 URL ?key= 进入 =====
     (function init() {
-        ADMIN_KEY = readKeyFromUrl();
-        if (!ADMIN_KEY) { decoy(); return; }
+        const urlKey = getKeyFromUrl();
+        const storedKey = getStoredKey();
 
-        apiFetch('/api/admin/verify?key=' + encodeURIComponent(ADMIN_KEY))
-            .then(function (data) {
-                if (!data || !data.success) throw new Error('Unauthorized');
-                scrubKeyFromUrl();
-                return loadConfig();
-            })
+        // 优先用 URL 里的 key，其次用 sessionStorage
+        const key = urlKey || storedKey;
+
+        // 没 key，直接跳走
+        if (!key) {
+            redirectOut();
+            return;
+        }
+
+        verifyKey(key)
             .then(function () {
-                loadingEl.hidden = true;
-                panelEl.hidden = false;
-                loadAudit();
+                // 保存到 sessionStorage（不持久化到 localStorage）
+                setStoredKey(key);
+
+                // 验证成功，从地址栏移除 key，避免 Referer/历史记录泄露
+                try {
+                    const clean = window.location.pathname;
+                    window.history.replaceState({}, document.title, clean);
+                } catch (e) {}
+
+                showPanel();
             })
             .catch(function () {
-                // 密钥错误、被锁定、接口不可用 —— 一律跳到 example.com
-                decoy();
+                clearStoredKey();
+                redirectOut();
             });
     })();
 })();

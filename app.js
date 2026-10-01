@@ -3,28 +3,17 @@
 const API_BASE = 'https://vhaxt.zft1145.top';
 const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
 
-// ===================== 兜底配置 =====================
-// 页面渲染不再依赖接口：这份静态数据先让版本号和下载链接立即可用，
-// /api/config 成功返回后再覆盖。接口慢、挂掉、返回空都不会让整站不可用。
 const SITE_CONFIG = {
-    latestVersion: 'V1.0.19',
+    latestVersion: '加载中...',
     moduleMode: 'version',
     moduleUrl: '',
-    lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
-    lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
-    highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
-    highPatchedUrl: 'https://plum.now61.cn/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
-    backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
-    backupPatchedUrl: 'https://plum.now61.cn/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk'
+    lowFrameworkUrl: '',
+    lowPatchedUrl: '',
+    highFrameworkUrl: '',
+    highPatchedUrl: '',
+    backupFrameworkUrl: '',
+    backupPatchedUrl: ''
 };
-
-// 只接受这些字段，避免接口返回的任意键污染配置
-const CONFIG_FIELDS = [
-    'latestVersion', 'moduleMode', 'moduleUrl',
-    'lowFrameworkUrl', 'lowPatchedUrl',
-    'highFrameworkUrl', 'highPatchedUrl',
-    'backupFrameworkUrl', 'backupPatchedUrl'
-];
 
 const versionDisplay = document.getElementById('v1');
 const mainPanel = document.getElementById('p1');
@@ -45,9 +34,9 @@ function getModuleUrl() {
     if (SITE_CONFIG.moduleMode === 'url') {
         return SITE_CONFIG.moduleUrl || '';
     }
-    const ver = String(SITE_CONFIG.latestVersion || '').replace(/^V/i, '');
+    const ver = (SITE_CONFIG.latestVersion || '').replace(/^V/i, '');
     if (!ver || ver === '加载中...') return '';
-    return MODULE_VERSION_BASE + encodeURIComponent(ver) + '.apk';
+    return MODULE_VERSION_BASE + ver + '.apk';
 }
 
 // 把真实 URL 写到 module 卡片的 href 上（不要 target="_blank"）
@@ -63,9 +52,6 @@ function updateModuleCardHref() {
         card.removeAttribute('rel');
     }
 }
-
-// 首屏就先把兜底链接写进去，保证"点了能跳"
-updateModuleCardHref();
 
 // ===================== 下载数据 =====================
 function getDownloadData() {
@@ -95,41 +81,19 @@ function getDownloadData() {
 }
 
 function fetchRemoteConfig() {
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
-
-    return fetch(API_BASE + '/api/config', {
-        cache: 'no-store',
-        signal: controller ? controller.signal : undefined
-    })
+    return fetch(API_BASE + '/api/config', { cache: 'no-store' })
         .then(function (res) {
             if (!res.ok) throw new Error('HTTP ' + res.status);
             return res.json();
         })
         .then(function (cfg) {
-            // 只挑白名单字段，且必须是字符串；接口返回残缺数据时保留兜底值
-            if (!cfg || typeof cfg !== 'object') return;
-            let changed = false;
-            CONFIG_FIELDS.forEach(function (f) {
-                if (typeof cfg[f] === 'string' && cfg[f]) {
-                    SITE_CONFIG[f] = cfg[f];
-                    changed = true;
-                }
-            });
-            // moduleMode 允许是空字符串之外的两个合法值
-            if (cfg.moduleMode !== 'url' && cfg.moduleMode !== 'version') {
-                SITE_CONFIG.moduleMode = SITE_CONFIG.moduleMode || 'version';
-            }
-            if (!changed) return;
+            Object.assign(SITE_CONFIG, cfg);
             versionDisplay.textContent = SITE_CONFIG.latestVersion;
             updateModuleCardHref();
         })
         .catch(function (e) {
-            // 关键：失败时保留兜底版本号与链接，不再把界面改成"加载失败"
-            console.warn('[VHax] 远程配置加载失败，已使用内置兜底配置', e);
-        })
-        .finally(function () {
-            if (timer) clearTimeout(timer);
+            console.warn('配置加载失败', e);
+            versionDisplay.textContent = '加载失败';
         });
 }
 
@@ -571,18 +535,4 @@ oneLevelCards.forEach(function (card) {
 })();
 
 // ===================== 启动 =====================
-// 自检：如果关键节点对不上（典型情况是部署时 app.js 与 index.html 版本不一致，
-// 或浏览器缓存了旧文件），明确报出来，避免出现"版本号空白 + 链接点不动"这种哑故障。
-(function selfCheck() {
-    const missing = [];
-    if (!versionDisplay) missing.push('#v1（版本号）');
-    if (!mainPanel) missing.push('#p1（主面板）');
-    if (!downloadItemsEl) missing.push('#o4（下载列表）');
-    if (!particleCanvas) missing.push('#c1（背景画布）');
-    if (missing.length) {
-        console.error('[VHax] 页面结构不匹配，缺少节点：' + missing.join('、') +
-            ' —— 请确认 index.html 与 app.js 是同一版本，并强制刷新（Ctrl+F5）清缓存。');
-    }
-    if (!versionDisplay) return;   // 缺关键节点就退出，避免脚本整体中断
-    fetchRemoteConfig();
-})();
+fetchRemoteConfig();
