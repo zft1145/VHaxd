@@ -59,15 +59,15 @@ function getDownloadData() {
         low: {
             title: '低版本适配端 + 框架',
             items: [
-                { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
-                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
+                { name: 'LSPatch 1.2 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch1.2', url: SITE_CONFIG.lowPatchedUrl }
             ]
         },
         high: {
             title: '高版本适配端 + 框架',
             items: [
-                { name: 'LSPatch 0.8 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
-                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.8', url: SITE_CONFIG.highPatchedUrl }
+                { name: 'LSPatch 1.2 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch1.2', url: SITE_CONFIG.highPatchedUrl }
             ]
         },
         backup: {
