@@ -5,12 +5,12 @@
  */
 
 const DEFAULT_CONFIG = {
-    latestVersion: 'V1.0.15',
+    latestVersion: 'V1.0.20',
     moduleMode: 'version',
     moduleUrl: '',
-    lowFrameworkUrl: 'https://plum.now61.cn/f/B0eiY/LSPatch_0.6.apk',
+    lowFrameworkUrl: 'https://plum.now61.cn/f/L6MUy/LSPatch_1.2.apk',
     lowPatchedUrl: 'https://plum.now61.cn/f/dpyU6/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.0.6.apk',
-    highFrameworkUrl: 'https://plum.now61.cn/f/mryhX/LSPatch0.8.apk',
+    highFrameworkUrl: 'https://plum.now61.cn/f/L6MUy/LSPatch_1.2.apk',
     highPatchedUrl: 'https://plum.now61.cn/f/9LgcP/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.LSPatch0.8.apk',
     backupFrameworkUrl: 'https://plum.now61.cn/f/KAMuy/%E5%8E%9F%E5%AD%90_1.8.apk',
     backupPatchedUrl: 'https://plum.now61.cn/f/OE1f1/%E6%88%91%E7%9A%84%E4%B8%96%E7%95%8C3.9.5.%E7%B2%BE%E7%AE%80%E4%BF%AE%E8%A1%A5.%E5%8E%9F%E5%AD%901.8.apk'
