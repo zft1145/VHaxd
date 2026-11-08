@@ -2,6 +2,7 @@
 
 const API_BASE = 'https://vhaxt.zft1145.top';
 const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
+const DL_BASE = 'https://plum.now61.cn/f/L6MUy/'; 
 
 const SITE_CONFIG = {
     latestVersion: '加载中...',
@@ -29,7 +30,6 @@ const particleCanvas = document.getElementById('c1');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
-// ===================== 模块链接 =====================
 function getModuleUrl() {
     if (SITE_CONFIG.moduleMode === 'url') {
         return SITE_CONFIG.moduleUrl || '';
@@ -39,7 +39,6 @@ function getModuleUrl() {
     return MODULE_VERSION_BASE + ver + '.apk';
 }
 
-// 把真实 URL 写到 module 卡片的 href 上（不要 target="_blank"）
 function updateModuleCardHref() {
     const url = getModuleUrl();
     if (!url) return;
@@ -47,33 +46,31 @@ function updateModuleCardHref() {
     for (let i = 0; i < cards.length; i++) {
         const card = cards[i];
         card.setAttribute('href', url);
-        // 关键：去掉 target，让浏览器同页处理（APK 会自动触发下载）
         card.removeAttribute('target');
         card.removeAttribute('rel');
     }
 }
 
-// ===================== 下载数据 =====================
 function getDownloadData() {
     return {
         low: {
             title: '低版本适配端 + 框架',
             items: [
-                { name: 'LSPatch 1.2 框架', desc: '安卓9～17可用的框架', url: SITE_CONFIG.lowFrameworkUrl },
-                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch1.2', url: SITE_CONFIG.lowPatchedUrl }
+                { name: 'LSPatch 0.6 框架', desc: '低版本安卓框架', url: SITE_CONFIG.lowFrameworkUrl },
+                { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch0.6', url: SITE_CONFIG.lowPatchedUrl }
             ]
         },
         high: {
             title: '高版本适配端 + 框架',
             items: [
-                { name: 'LSPatch 1.2 框架', desc: '安卓9～17可用的框架', url: SITE_CONFIG.highFrameworkUrl },
+                { name: 'LSPatch 1.2 框架', desc: '高版本安卓框架', url: SITE_CONFIG.highFrameworkUrl },
                 { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 LSPatch1.2', url: SITE_CONFIG.highPatchedUrl }
             ]
         },
         backup: {
-            title: '备用框架 + 适配端',
+            title: '高版本备用框架 + 适配端',
             items: [
-                { name: '原子 1.8 框架', desc: '备用框架', url: SITE_CONFIG.backupFrameworkUrl },
+                { name: '原子 1.8 框架', desc: '高版本备用框架', url: SITE_CONFIG.backupFrameworkUrl },
                 { name: '修补后的适配端', desc: '我的世界3.9.5 精简修补 原子1.8', url: SITE_CONFIG.backupPatchedUrl }
             ]
         }
@@ -88,6 +85,21 @@ function fetchRemoteConfig() {
         })
         .then(function (cfg) {
             Object.assign(SITE_CONFIG, cfg);
+            
+            // 自动将文件名拼接为真实链接，并处理中文编码
+            const urlFields = [
+                'lowFrameworkUrl', 'lowPatchedUrl',
+                'highFrameworkUrl', 'highPatchedUrl',
+                'backupFrameworkUrl', 'backupPatchedUrl'
+            ];
+            
+            urlFields.forEach(function(f) {
+                const val = SITE_CONFIG[f];
+                if (val && !val.startsWith('http')) {
+                    SITE_CONFIG[f] = DL_BASE + encodeURIComponent(val);
+                }
+            });
+
             versionDisplay.textContent = SITE_CONFIG.latestVersion;
             updateModuleCardHref();
         })
@@ -97,7 +109,6 @@ function fetchRemoteConfig() {
         });
 }
 
-// ===================== 下载面板 =====================
 function openDownload(type) {
     const data = getDownloadData()[type];
     if (!data) return;
@@ -156,7 +167,6 @@ document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && downloadOverlay.classList.contains('on')) closeDownload();
 });
 
-// ===================== 辉光球 =====================
 function updateGlowPosition(x, y) {
     document.documentElement.style.setProperty('--s', x + 'px');
     document.documentElement.style.setProperty('--t', y + 'px');
@@ -168,13 +178,11 @@ window.addEventListener('touchmove', function (e) {
     if (e.touches.length > 0) updateGlowPosition(e.touches[0].clientX, e.touches[0].clientY);
 }, { passive: true });
 
-// ===================== 署名 =====================
 const footerBar = document.createElement('div');
 footerBar.className = 'fb-x';
 footerBar.textContent = 'by 代理XTZ';
 document.body.appendChild(footerBar);
 
-// ===================== 彩蛋 =====================
 let longPressTimer = null;
 let pressStartX = 0;
 let pressStartY = 0;
@@ -250,7 +258,6 @@ footerBar.addEventListener('mousemove', moveLongPress);
 footerBar.addEventListener('mouseup', cancelLongPress);
 footerBar.addEventListener('mouseleave', cancelLongPress);
 
-// ===================== 卡片滑动描边 =====================
 function getHoverableCards() {
     return Array.from(document.querySelectorAll('.opt-x, .dl-item'));
 }
@@ -281,7 +288,6 @@ document.addEventListener('touchend', function () {
     setTimeout(clearAllHoverEffects, 400);
 }, { passive: true });
 
-// ===================== 一级卡片交互 =====================
 const oneLevelCards = Array.from(document.querySelectorAll('.opt-x'));
 let lastTouchHandledTimestamp = 0;
 let isTouching = false;
@@ -292,7 +298,6 @@ oneLevelCards.forEach(function (card) {
     const type = card.dataset.type;
     if (!type) return;
 
-    // ============ module 类型：走 <a href> 同页跳转 ============
     if (type === 'module') {
         card.addEventListener('touchstart', function () {
             if (downloadOverlay.classList.contains('on')) return;
@@ -316,7 +321,6 @@ oneLevelCards.forEach(function (card) {
             card.classList.remove('prs');
         });
 
-        // 兜底：如果 href 还是 "#"，用 JS 同步跳转
         card.addEventListener('click', function (e) {
             if (downloadOverlay.classList.contains('on')) {
                 e.preventDefault();
@@ -326,16 +330,12 @@ oneLevelCards.forEach(function (card) {
             if (!href || href === '#' || href.indexOf('http') !== 0) {
                 e.preventDefault();
                 const url = getModuleUrl();
-                if (url) {
-                    window.location.href = url;
-                }
+                if (url) window.location.href = url;
             }
-            // href 有效则不阻止，浏览器同页跳转
         });
         return;
     }
 
-    // ============ 其他类型：打开下载面板 ============
     function handleActivate() {
         card.classList.add('prs');
         setTimeout(function () {
@@ -403,7 +403,6 @@ oneLevelCards.forEach(function (card) {
     });
 });
 
-// ===================== 设备检测 =====================
 (function detectDevice() {
     const ua = navigator.userAgent || '';
     const isMacOS = /Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad|iPod|iOS/i.test(ua);
@@ -440,7 +439,6 @@ oneLevelCards.forEach(function (card) {
     show('<strong>请使用安卓设备访问</strong> — VHax是安卓Xposed模块，需要安卓9及以上系统。', 'w3');
 })();
 
-// ===================== 粒子 =====================
 (function initParticles() {
     const ctx = particleCanvas.getContext('2d');
     let particles = [];
@@ -534,5 +532,4 @@ oneLevelCards.forEach(function (card) {
     window.addEventListener('pagehide', stopAnimation);
 })();
 
-// ===================== 启动 =====================
 fetchRemoteConfig();
