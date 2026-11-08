@@ -206,36 +206,36 @@
         <div class="card">
             <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">低版本适配端（安卓 9–14）</h3>
             <div class="field">
-                <label for="lowFrameworkUrl">LSPatch 1.2 框架链接</label>
-                <input type="url" id="lowFrameworkUrl" required>
+                <label for="lowFrameworkUrl">LSPatch 0.6 框架文件名</label>
+                <input type="text" id="lowFrameworkUrl" placeholder="例如：LSPatch_0.6.apk" required>
             </div>
             <div class="field">
-                <label for="lowPatchedUrl">修补后的适配端链接</label>
-                <input type="url" id="lowPatchedUrl" required>
+                <label for="lowPatchedUrl">修补后的适配端文件名（支持中文）</label>
+                <input type="text" id="lowPatchedUrl" placeholder="例如：我的世界3.9.5.精简修补.0.6.apk" required>
             </div>
         </div>
 
         <div class="card">
             <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">高版本适配端（安卓 15+）</h3>
             <div class="field">
-                <label for="highFrameworkUrl">LSPatch 1.2 框架链接</label>
-                <input type="url" id="highFrameworkUrl" required>
+                <label for="highFrameworkUrl">LSPatch 1.2 框架文件名</label>
+                <input type="text" id="highFrameworkUrl" placeholder="例如：LSPatch_1.2.apk" required>
             </div>
             <div class="field">
-                <label for="highPatchedUrl">修补后的适配端链接</label>
-                <input type="url" id="highPatchedUrl" required>
+                <label for="highPatchedUrl">修补后的适配端文件名（支持中文）</label>
+                <input type="text" id="highPatchedUrl" placeholder="例如：我的世界3.9.5.精简修补.LSPatch0.8.apk" required>
             </div>
         </div>
 
         <div class="card">
             <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">备用通道（安卓 12+）</h3>
             <div class="field">
-                <label for="backupFrameworkUrl">原子 1.8 框架链接</label>
-                <input type="url" id="backupFrameworkUrl" required>
+                <label for="backupFrameworkUrl">原子 1.8 框架文件名</label>
+                <input type="text" id="backupFrameworkUrl" placeholder="例如：原子_1.8.apk" required>
             </div>
             <div class="field">
-                <label for="backupPatchedUrl">修补后的适配端链接</label>
-                <input type="url" id="backupPatchedUrl" required>
+                <label for="backupPatchedUrl">修补后的适配端文件名（支持中文）</label>
+                <input type="text" id="backupPatchedUrl" placeholder="例如：我的世界3.9.5.精简修补.原子1.8.apk" required>
             </div>
         </div>
 
@@ -255,8 +255,8 @@
     const API_BASE = 'https://vhaxt.zft1145.top';
     const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
     const REDIRECT_URL = 'https://example.com';
-
     const SS_KEY = 'vhax_admin_key_temp';
+    const DRAFT_KEY = 'vhax_admin_draft'; // 草稿存储键名
 
     const loadingEl = document.getElementById('loading');
     const panelEl = document.getElementById('panel');
@@ -287,12 +287,8 @@
         'backupFrameworkUrl', 'backupPatchedUrl'
     ];
 
-    // ===== 跳转 =====
-    function redirectOut() {
-        window.location.replace(REDIRECT_URL);
-    }
+    function redirectOut() { window.location.replace(REDIRECT_URL); }
 
-    // ===== 密钥存取（仅 sessionStorage，刷新保留，关标签页清除）=====
     function getStoredKey() {
         try { return sessionStorage.getItem(SS_KEY) || ''; } catch (e) { return ''; }
     }
@@ -303,20 +299,15 @@
         try { sessionStorage.removeItem(SS_KEY); } catch (e) {}
     }
 
-    // ===== 从 URL 读取 ?key=xxx =====
     function getKeyFromUrl() {
         try {
             const params = new URLSearchParams(window.location.search);
             return params.get('key') || '';
-        } catch (e) {
-            return '';
-        }
+        } catch (e) { return ''; }
     }
 
-    // ===== 模式切换 =====
-    function getMode() {
-        return modeVersion.checked ? 'version' : 'url';
-    }
+    function getMode() { return modeVersion.checked ? 'version' : 'url'; }
+    
     function setMode(mode) {
         if (mode === 'url') {
             modeUrl.checked = true;
@@ -329,16 +320,16 @@
         }
         updateUrlPreview();
     }
+    
     function updateUrlPreview() {
         const v = (latestVersionInput.value || 'V1.0.15').replace(/^V/i, '');
         urlPreview.textContent = MODULE_VERSION_BASE + v + '.apk';
     }
 
-    modeVersion.addEventListener('change', function () { setMode('version'); });
-    modeUrl.addEventListener('change', function () { setMode('url'); });
-    latestVersionInput.addEventListener('input', updateUrlPreview);
+    modeVersion.addEventListener('change', function () { setMode('version'); saveDraft(); });
+    modeUrl.addEventListener('change', function () { setMode('url'); saveDraft(); });
+    latestVersionInput.addEventListener('input', function () { updateUrlPreview(); saveDraft(); });
 
-    // ===== 验证 =====
     function verifyKey(key) {
         return fetch(API_BASE + '/api/admin/verify', {
             method: 'POST',
@@ -353,7 +344,6 @@
         });
     }
 
-    // ===== 加载配置 =====
     function loadConfig() {
         return fetch(API_BASE + '/api/config', { cache: 'no-store' })
             .then(function (res) {
@@ -361,15 +351,24 @@
                 return res.json();
             })
             .then(function (cfg) {
-                latestVersionInput.value = cfg.latestVersion || '';
+                let draft = null;
+                try {
+                    const draftStr = localStorage.getItem(DRAFT_KEY);
+                    if (draftStr) draft = JSON.parse(draftStr);
+                } catch (e) {}
+
+                const data = draft || cfg;
+
+                latestVersionInput.value = data.latestVersion || '';
                 OTHER_FIELDS.forEach(function (f) {
                     const el = document.getElementById(f);
-                    if (el) el.value = cfg[f] || '';
+                    if (el) el.value = data[f] || '';
                 });
-                const mode = cfg.moduleMode === 'url' ? 'url' : 'version';
+
+                const mode = data.moduleMode === 'url' ? 'url' : 'version';
                 setMode(mode);
                 if (mode === 'url') {
-                    moduleUrlRawInput.value = cfg.moduleUrl || '';
+                    moduleUrlRawInput.value = data.moduleUrl || '';
                 } else {
                     updateUrlPreview();
                 }
@@ -379,7 +378,25 @@
             });
     }
 
-    // ===== 保存配置 =====
+    function saveDraft() {
+        const draft = {
+            latestVersion: latestVersionInput.value.trim(),
+            moduleMode: getMode(),
+            moduleUrl: getMode() === 'url' ? moduleUrlRawInput.value.trim() : ''
+        };
+        OTHER_FIELDS.forEach(function(f) {
+            const el = document.getElementById(f);
+            if (el) draft[f] = el.value.trim();
+        });
+        try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch(e) {}
+    }
+
+    moduleUrlRawInput.addEventListener('input', saveDraft);
+    OTHER_FIELDS.forEach(function(f) {
+        const el = document.getElementById(f);
+        if (el) el.addEventListener('input', saveDraft);
+    });
+
     function saveConfig(e) {
         e.preventDefault();
         const key = getStoredKey();
@@ -452,6 +469,7 @@
             return res.json();
         }).then(function () {
             toast('保存成功', 'success');
+            localStorage.removeItem(DRAFT_KEY); // 成功后清除草稿
         }).catch(function (err) {
             if (err.message !== 'Redirecting') {
                 toast('保存失败: ' + err.message, 'error');
@@ -475,17 +493,16 @@
 
     logoutBtn.addEventListener('click', doLogout);
     document.getElementById('configForm').addEventListener('submit', saveConfig);
-    document.getElementById('reloadBtn').addEventListener('click', loadConfig);
+    document.getElementById('reloadBtn').addEventListener('click', function() {
+        localStorage.removeItem(DRAFT_KEY); // 重新加载时强行拉取服务器数据
+        loadConfig();
+    });
 
-    // ===== 初始化：只能通过 URL ?key= 进入 =====
     (function init() {
         const urlKey = getKeyFromUrl();
         const storedKey = getStoredKey();
-
-        // 优先用 URL 里的 key，其次用 sessionStorage
         const key = urlKey || storedKey;
 
-        // 没 key，直接跳走
         if (!key) {
             redirectOut();
             return;
@@ -493,15 +510,11 @@
 
         verifyKey(key)
             .then(function () {
-                // 保存到 sessionStorage（不持久化到 localStorage）
                 setStoredKey(key);
-
-                // 验证成功，从地址栏移除 key，避免 Referer/历史记录泄露
                 try {
                     const clean = window.location.pathname;
                     window.history.replaceState({}, document.title, clean);
                 } catch (e) {}
-
                 showPanel();
             })
             .catch(function () {
@@ -512,4 +525,4 @@
 })();
 </script>
 </body>
-</html>
+    </html>
