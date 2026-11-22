@@ -552,6 +552,11 @@ export default {
                 await removeBan(env, targetFp, targetIp);
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
+            if (path === '/' || path === '/health') {
+                return jsonResponse({ status: 'ok', service: 'vhax-api' }, 200, corsHeaders);
+            }
+
+            return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
 
             if (path === '/' || path === '/health') {
                 return jsonResponse({ status: 'ok', service: 'vhax-api' }, 200, corsHeaders);
