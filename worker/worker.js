@@ -558,12 +558,29 @@ export default {
 
             return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
 
-            if (path === '/' || path === '/health') {
-                return jsonResponse({ status: 'ok', service: 'vhax-api' }, 200, corsHeaders);
-            }
+            // ===== 快捷下载跳转 /d =====
+if (path === '/d') {
+    let config = DEFAULT_CONFIG;
+    try {
+        const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
+        if (stored) config = stored;
+    } catch (e) {}
 
-            return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
+    let targetUrl = '';
+    if (config.moduleMode === 'url') {
+        targetUrl = config.moduleUrl;
+    } else {
+        const ver = (config.latestVersion || '').replace(/^V/i, '');
+        targetUrl = 'https://plum.now61.cn/f/L6MUy/VHax_' + ver + '.apk';
+    }
 
+    if (!targetUrl) {
+        return jsonResponse({ error: 'Module URL not configured' }, 404, corsHeaders);
+    }
+
+    // 返回 302 重定向
+    return Response.redirect(targetUrl, 302);
+}
         } catch (e) {
             return jsonResponse({ error: 'Internal server error' }, 500, corsHeaders);
         }
