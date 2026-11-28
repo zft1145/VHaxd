@@ -1,13 +1,18 @@
 'use strict';
 
 const API_BASE = 'https://vhaxt.zft1145.top';
-const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
-const DL_BASE = 'https://plum.now61.cn/f/L6MUy/'; 
+const DEFAULT_DOWNLOAD_BASE = 'https://plum.now61.cn/f/L6MUy/';
+
+function joinDownloadUrl(base, filename) {
+    const b = (typeof base === 'string' && base.trim()) ? base.trim() : DEFAULT_DOWNLOAD_BASE;
+    return b.replace(/\/+$/, '') + '/' + filename;
+}
 
 const SITE_CONFIG = {
     latestVersion: '加载中...',
     moduleMode: 'version',
     moduleUrl: '',
+    downloadBase: DEFAULT_DOWNLOAD_BASE,
     lowFrameworkUrl: '',
     lowPatchedUrl: '',
     highFrameworkUrl: '',
@@ -36,7 +41,7 @@ function getModuleUrl() {
     }
     const ver = (SITE_CONFIG.latestVersion || '').replace(/^V/i, '');
     if (!ver || ver === '加载中...') return '';
-    return MODULE_VERSION_BASE + ver + '.apk';
+    return joinDownloadUrl(SITE_CONFIG.downloadBase, 'VHax_' + ver + '.apk');
 }
 
 function updateModuleCardHref() {
@@ -96,7 +101,7 @@ function fetchRemoteConfig() {
             urlFields.forEach(function(f) {
                 const val = SITE_CONFIG[f];
                 if (val && !val.startsWith('http')) {
-                    SITE_CONFIG[f] = DL_BASE + encodeURIComponent(val);
+                    SITE_CONFIG[f] = joinDownloadUrl(SITE_CONFIG.downloadBase, encodeURIComponent(val));
                 }
             });
 

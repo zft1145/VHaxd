@@ -166,13 +166,18 @@
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
         <div>
             <h1>VHax 配置管理</h1>
-            <p class="subtitle">修改下载链接与版本信息，保存后立即生效</p>
+            <p class="subtitle">修改下载前缀、下载链接与版本信息，保存后立即生效</p>
         </div>
         <button type="button" id="logoutBtn" style="padding:6px 14px; font-size:11px; background:transparent; border:1px solid var(--border); color:var(--text-dim);">登出</button>
     </div>
 
     <form id="configForm">
         <div class="card">
+            <div class="field">
+                <label for="downloadBase">下载前缀链接（适配端与模块共用）</label>
+                <input type="text" id="downloadBase" placeholder="https://plum.now61.cn/f/L6MUy/">
+            </div>
+
             <div class="field">
                 <label for="latestVersion">最新版本号（显示用，例如 V1.0.15）</label>
                 <input type="text" id="latestVersion" placeholder="V1.0.15" required>
@@ -253,7 +258,7 @@
     'use strict';
 
     const API_BASE = 'https://vhaxt.zft1145.top';
-    const MODULE_VERSION_BASE = 'https://plum.now61.cn/f/L6MUy/VHax_';
+    const DEFAULT_DOWNLOAD_BASE = 'https://plum.now61.cn/f/L6MUy/';
     const REDIRECT_URL = 'https://example.com';
     const SS_KEY = 'vhax_admin_key_temp';
     const DRAFT_KEY = 'vhax_admin_draft'; // 草稿存储键名
@@ -269,6 +274,7 @@
     const moduleUrlRawInput = document.getElementById('moduleUrlRaw');
     const urlPreview = document.getElementById('urlPreview');
     const latestVersionInput = document.getElementById('latestVersion');
+    const downloadBaseInput = document.getElementById('downloadBase');
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -323,12 +329,19 @@
     
     function updateUrlPreview() {
         const v = (latestVersionInput.value || 'V1.0.15').replace(/^V/i, '');
-        urlPreview.textContent = MODULE_VERSION_BASE + v + '.apk';
+        urlPreview.textContent = getDownloadBase() + 'VHax_' + v + '.apk';
+    }
+
+    function getDownloadBase() {
+        const v = (downloadBaseInput.value || '').trim();
+        if (!v) return DEFAULT_DOWNLOAD_BASE;
+        return v.endsWith('/') ? v : v + '/';
     }
 
     modeVersion.addEventListener('change', function () { setMode('version'); saveDraft(); });
     modeUrl.addEventListener('change', function () { setMode('url'); saveDraft(); });
     latestVersionInput.addEventListener('input', function () { updateUrlPreview(); saveDraft(); });
+    downloadBaseInput.addEventListener('input', function () { updateUrlPreview(); saveDraft(); });
 
     function verifyKey(key) {
         return fetch(API_BASE + '/api/admin/verify', {
@@ -360,6 +373,7 @@
                 const data = draft || cfg;
 
                 latestVersionInput.value = data.latestVersion || '';
+                downloadBaseInput.value = data.downloadBase || DEFAULT_DOWNLOAD_BASE;
                 OTHER_FIELDS.forEach(function (f) {
                     const el = document.getElementById(f);
                     if (el) el.value = data[f] || '';
@@ -381,6 +395,7 @@
     function saveDraft() {
         const draft = {
             latestVersion: latestVersionInput.value.trim(),
+            downloadBase: downloadBaseInput.value.trim(),
             moduleMode: getMode(),
             moduleUrl: getMode() === 'url' ? moduleUrlRawInput.value.trim() : ''
         };
@@ -410,6 +425,19 @@
             return;
         }
 
+        const downloadBaseRaw = downloadBaseInput.value.trim();
+        if (!downloadBaseRaw) {
+            toast('请填写下载前缀链接', 'error');
+            downloadBaseInput.focus();
+            return;
+        }
+        if (!/^https?:\/\//i.test(downloadBaseRaw)) {
+            toast('前缀链接必须以 http:// 或 https:// 开头', 'error');
+            downloadBaseInput.focus();
+            return;
+        }
+        const downloadBase = downloadBaseRaw.endsWith('/') ? downloadBaseRaw : downloadBaseRaw + '/';
+
         let moduleUrlValue = '';
         if (mode === 'url') {
             const u = moduleUrlRawInput.value.trim();
@@ -428,6 +456,7 @@
 
         const payload = {
             latestVersion: latestVersion,
+            downloadBase: downloadBase,
             moduleMode: mode,
             moduleUrl: moduleUrlValue
         };

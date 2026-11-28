@@ -8,6 +8,7 @@ const DEFAULT_CONFIG = {
     latestVersion: 'V1.0.15',
     moduleMode: 'version',
     moduleUrl: '',
+    downloadBase: 'https://plum.now61.cn/f/L6MUy/',
     lowFrameworkUrl: 'LSPatch_0.6.apk', 
     lowPatchedUrl: '我的世界3.9.5.精简修补.0.6.apk',
     highFrameworkUrl: 'LSPatch_1.2.apk', 
@@ -348,10 +349,10 @@ export default {
                 if (method === 'GET') {
                     const rl = await checkRateLimit(env, fp, 'cfg-read', 60, 60);
                     if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
-                    let config = DEFAULT_CONFIG;
+                    let config = Object.assign({}, DEFAULT_CONFIG);
                     try {
                         const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
-                        if (stored) config = stored;
+                        if (stored) config = Object.assign({}, DEFAULT_CONFIG, stored);
                     } catch (e) {}
                     return jsonResponse(config, 200, corsHeaders);
                 }
@@ -394,6 +395,29 @@ export default {
                         }
                         cleanConfig[field] = v.trim();
                     }
+
+                    // ✅ 下载前缀链接（可选；不传或留空则沿用当前值）
+                    const rawBase = newConfig.downloadBase;
+                    if (rawBase !== undefined && rawBase !== null && typeof rawBase !== 'string') {
+                        return jsonResponse({ error: 'Invalid downloadBase' }, 400, corsHeaders);
+                    }
+                    let downloadBase = (rawBase || '').trim();
+                    if (downloadBase) {
+                        if (!/^https?:\/\//i.test(downloadBase) || downloadBase.length > MAX_URL_LENGTH) {
+                            return jsonResponse({ error: 'downloadBase must be a valid http(s) URL' }, 400, corsHeaders);
+                        }
+                        if (!downloadBase.endsWith('/')) downloadBase += '/';
+                    } else {
+                        let prev = DEFAULT_CONFIG;
+                        try {
+                            const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
+                            if (stored) prev = Object.assign({}, DEFAULT_CONFIG, stored);
+                        } catch (e) {}
+                        downloadBase = (typeof prev.downloadBase === 'string' && prev.downloadBase)
+                            ? prev.downloadBase
+                            : DEFAULT_CONFIG.downloadBase;
+                    }
+                    cleanConfig.downloadBase = downloadBase;
 
                     if (cleanConfig.moduleMode !== 'url' && cleanConfig.moduleMode !== 'version') {
                         return jsonResponse({ error: 'moduleMode must be url or version' }, 400, corsHeaders);
@@ -552,35 +576,38 @@ export default {
                 await removeBan(env, targetFp, targetIp);
                 return jsonResponse({ success: true }, 200, corsHeaders);
             }
+            // ===== 快捷下载跳转 /d =====
+            if (path === '/d') {
+                let config = Object.assign({}, DEFAULT_CONFIG);
+                try {
+                    const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
+                    if (stored) config = Object.assign({}, DEFAULT_CONFIG, stored);
+                } catch (e) {}
+
+                let targetUrl = '';
+                if (config.moduleMode === 'url') {
+                    targetUrl = config.moduleUrl;
+                } else {
+                    const ver = (config.latestVersion || '').replace(/^V/i, '');
+                    const base = (typeof config.downloadBase === 'string' && config.downloadBase)
+                        ? config.downloadBase
+                        : DEFAULT_CONFIG.downloadBase;
+                    targetUrl = base.replace(/\/+$/, '') + '/VHax_' + ver + '.apk';
+                }
+
+                if (!targetUrl) {
+                    return jsonResponse({ error: 'Module URL not configured' }, 404, corsHeaders);
+                }
+
+                // 返回 302 重定向
+                return Response.redirect(targetUrl, 302);
+            }
+
             if (path === '/' || path === '/health') {
                 return jsonResponse({ status: 'ok', service: 'vhax-api' }, 200, corsHeaders);
             }
 
             return jsonResponse({ error: 'Not found' }, 404, corsHeaders);
-
-            // ===== 快捷下载跳转 /d =====
-if (path === '/d') {
-    let config = DEFAULT_CONFIG;
-    try {
-        const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
-        if (stored) config = stored;
-    } catch (e) {}
-
-    let targetUrl = '';
-    if (config.moduleMode === 'url') {
-        targetUrl = config.moduleUrl;
-    } else {
-        const ver = (config.latestVersion || '').replace(/^V/i, '');
-        targetUrl = 'https://plum.now61.cn/f/L6MUy/VHax_' + ver + '.apk';
-    }
-
-    if (!targetUrl) {
-        return jsonResponse({ error: 'Module URL not configured' }, 404, corsHeaders);
-    }
-
-    // 返回 302 重定向
-    return Response.redirect(targetUrl, 302);
-}
         } catch (e) {
             return jsonResponse({ error: 'Internal server error' }, 500, corsHeaders);
         }
