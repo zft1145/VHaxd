@@ -72,6 +72,19 @@
             box-shadow: 0 0 0 3px rgba(47, 143, 255, 0.15);
         }
         .actions { display: flex; gap: 10px; margin-top: 20px; }
+        .top-link {
+            display: inline-block;
+            padding: 6px 14px;
+            font-size: 11px;
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-dim);
+            text-decoration: none;
+            line-height: 1.6;
+            transition: all 0.2s ease;
+        }
+        .top-link:hover { border-color: var(--accent); color: var(--accent-bright); }
         button {
             padding: 10px 20px;
             background: var(--accent);
@@ -168,7 +181,10 @@
             <h1>VHax 配置管理</h1>
             <p class="subtitle">修改下载前缀、下载链接与版本信息，保存后立即生效</p>
         </div>
-        <button type="button" id="logoutBtn" style="padding:6px 14px; font-size:11px; background:transparent; border:1px solid var(--border); color:var(--text-dim);">登出</button>
+        <div style="display:flex; gap:8px; align-items:flex-start;">
+            <a href="./" class="top-link" id="homeLink" title="返回 VHax 主站">返回主站</a>
+            <button type="button" id="logoutBtn" style="padding:6px 14px; font-size:11px; background:transparent; border:1px solid var(--border); color:var(--text-dim);">登出</button>
+        </div>
     </div>
 
     <form id="configForm">
