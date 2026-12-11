@@ -581,6 +581,90 @@ a:focus, button:focus {
     box-shadow: 0 0 30px rgba(47, 143, 255, 1);
 }
 
+/* ========== 公告 ========== */
+.nt-x {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(85, 170, 255, 0.35);
+    background: linear-gradient(135deg, rgba(47, 143, 255, 0.12), rgba(44, 212, 255, 0.06));
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: fadeInDown 0.6s ease forwards;
+}
+
+.nt-x[hidden] { display: none; }
+
+.nt-hd { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+
+.nt-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--l);
+    box-shadow: 0 0 8px rgba(44, 212, 255, 0.8);
+    animation: pulse 2s infinite;
+    flex: 0 0 auto;
+}
+
+.nt-t {
+    font-size: 11px;
+    font-weight: 700;
+    color: #a9d6ff;
+    letter-spacing: 0.5px;
+}
+
+.nt-b {
+    font-size: 10px;
+    line-height: 1.65;
+    color: var(--h);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* ========== 下载失败提示 ========== */
+.fb-ov { z-index: 40; }
+.fb-panel { border-color: rgba(255, 170, 80, 0.55); }
+
+.fb-body { display: flex; flex-direction: column; gap: 10px; }
+
+.fb-msg {
+    font-size: 11px;
+    line-height: 1.6;
+    color: #ffcc99;
+}
+
+.fb-hint {
+    font-size: 10px;
+    line-height: 1.6;
+    color: var(--h);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px dashed rgba(85, 170, 255, 0.35);
+    background: rgba(47, 143, 255, 0.07);
+    word-break: break-word;
+}
+
+.fb-hint[hidden] { display: none; }
+
+.fb-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.fb-go {
+    background: rgba(255, 170, 80, 0.18);
+    border-color: rgba(255, 170, 80, 0.55);
+    color: #ffd8a8;
+    padding: 9px 16px;
+}
+
+.fb-go:hover {
+    background: rgba(255, 170, 80, 0.4);
+    border-color: #ffb870;
+    color: #fff;
+    box-shadow: 0 0 18px rgba(255, 170, 80, 0.5);
+}
+
+.fb-retry { flex: 0 0 auto; }
+
 /* ========== 署名区域 ========== */
 .fb-x {
     position: fixed;
@@ -632,6 +716,10 @@ a:focus, button:focus {
     .fb-x { padding: 6px 12px; }
     .gd-x .l2 { font-size: 10px; }
     .gd-x .l3 { font-size: 8px; }
+    .nt-x { padding: 8px 10px; border-radius: 8px; }
+    .nt-b { font-size: 9px; }
+    .fb-acts { gap: 6px; }
+    .fb-go { padding: 8px 12px; font-size: 10px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -649,4 +737,7 @@ a:focus, button:focus {
     .fb-x { display: none; }
     .dl-panel { max-width: 400px; padding: 12px 16px; gap: 8px; }
     .dl-item { padding: 8px 10px; }
+    .nt-x { padding: 6px 10px; }
+    .nt-b { font-size: 9px; line-height: 1.5; }
+    .fb-go { padding: 7px 12px; font-size: 10px; }
 }

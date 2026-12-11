@@ -55,7 +55,8 @@
             font-weight: 500;
         }
         input[type="text"],
-        input[type="url"] {
+        input[type="url"],
+        textarea {
             width: 100%;
             padding: 10px 12px;
             background: #081424;
@@ -67,7 +68,14 @@
             outline: none;
             transition: all 0.2s ease;
         }
-        input:focus {
+        textarea {
+            resize: vertical;
+            min-height: 88px;
+            line-height: 1.6;
+            font-family: var(--q, inherit);
+        }
+        input:focus,
+        textarea:focus {
             border-color: var(--accent);
             box-shadow: 0 0 0 3px rgba(47, 143, 255, 0.15);
         }
@@ -260,6 +268,36 @@
             </div>
         </div>
 
+        <div class="card">
+            <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">下载站公告</h3>
+            <div class="field">
+                <label for="noticeTitle">公告标题（留空则不显示公告）</label>
+                <input type="text" id="noticeTitle" maxlength="40" placeholder="例如：维护通知">
+            </div>
+            <div class="field">
+                <label for="noticeText">公告内容（支持换行，最多 400 字）</label>
+                <textarea id="noticeText" maxlength="400" rows="4" placeholder="例如：今晚 23:00 停机更新，请提前下载"></textarea>
+            </div>
+            <div class="preview-box" id="noticePreviewBox" hidden>
+                公告预览：<span class="accent" id="noticePreview"></span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="font-size: 13px; color: var(--text-dim); margin-bottom: 16px; font-weight: 600;">模块下载失败时的备用链接</h3>
+            <div class="field">
+                <label for="fallbackUrl">备用链接（模块直链不可用时弹出）</label>
+                <input type="url" id="fallbackUrl" placeholder="https://www.mediafire.com/folder/fd88l4mczq3y1/Release">
+            </div>
+            <div class="field">
+                <label for="fallbackHint">备用链接说明（告诉用户怎么点，可留空）</label>
+                <input type="text" id="fallbackHint" maxlength="200" placeholder="例如：网盘页面里点击文件，再点下载图标即可获取">
+            </div>
+            <div class="preview-box">
+                直链不可用时会提示：<span class="accent">下载暂时不可用 → 使用备用下载链接</span>
+            </div>
+        </div>
+
         <div class="actions">
             <button type="submit" id="saveBtn">保存配置</button>
             <button type="button" id="reloadBtn" style="background:transparent;border:1px solid var(--border);color:var(--text-dim);">重新加载</button>
@@ -275,6 +313,7 @@
 
     const API_BASE = 'https://vhaxt.zft1145.top';
     const DEFAULT_DOWNLOAD_BASE = 'https://plum.now61.cn/f/L6MUy/';
+    const DEFAULT_FALLBACK_URL = 'https://www.mediafire.com/folder/fd88l4mczq3y1/Release';
     const REDIRECT_URL = 'https://example.com';
     const SS_KEY = 'vhax_admin_key_temp';
     const DRAFT_KEY = 'vhax_admin_draft'; // 草稿存储键名
@@ -291,6 +330,12 @@
     const urlPreview = document.getElementById('urlPreview');
     const latestVersionInput = document.getElementById('latestVersion');
     const downloadBaseInput = document.getElementById('downloadBase');
+    const noticeTitleInput = document.getElementById('noticeTitle');
+    const noticeTextInput = document.getElementById('noticeText');
+    const fallbackUrlInput = document.getElementById('fallbackUrl');
+    const fallbackHintInput = document.getElementById('fallbackHint');
+    const noticePreviewBox = document.getElementById('noticePreviewBox');
+    const noticePreviewEl = document.getElementById('noticePreview');
 
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
@@ -348,6 +393,18 @@
         urlPreview.textContent = getDownloadBase() + 'VHax_' + v + '.apk';
     }
 
+    function updateNoticePreview() {
+        const t = (noticeTitleInput.value || '').trim();
+        const b = (noticeTextInput.value || '').trim();
+        if (!t && !b) {
+            noticePreviewBox.hidden = true;
+            return;
+        }
+        const flat = b.replace(/\s+/g, ' ').slice(0, 80);
+        noticePreviewEl.textContent = (t || '公告') + (flat ? ' · ' + flat : '');
+        noticePreviewBox.hidden = false;
+    }
+
     function getDownloadBase() {
         const v = (downloadBaseInput.value || '').trim();
         if (!v) return DEFAULT_DOWNLOAD_BASE;
@@ -358,6 +415,10 @@
     modeUrl.addEventListener('change', function () { setMode('url'); saveDraft(); });
     latestVersionInput.addEventListener('input', function () { updateUrlPreview(); saveDraft(); });
     downloadBaseInput.addEventListener('input', function () { updateUrlPreview(); saveDraft(); });
+    noticeTitleInput.addEventListener('input', function () { updateNoticePreview(); saveDraft(); });
+    noticeTextInput.addEventListener('input', function () { updateNoticePreview(); saveDraft(); });
+    fallbackUrlInput.addEventListener('input', saveDraft);
+    fallbackHintInput.addEventListener('input', saveDraft);
 
     function verifyKey(key) {
         return fetch(API_BASE + '/api/admin/verify', {
@@ -390,6 +451,11 @@
 
                 latestVersionInput.value = data.latestVersion || '';
                 downloadBaseInput.value = data.downloadBase || DEFAULT_DOWNLOAD_BASE;
+                noticeTitleInput.value = data.noticeTitle || '';
+                noticeTextInput.value = data.noticeText || '';
+                fallbackUrlInput.value = data.fallbackUrl || DEFAULT_FALLBACK_URL;
+                fallbackHintInput.value = data.fallbackHint || '';
+                updateNoticePreview();
                 OTHER_FIELDS.forEach(function (f) {
                     const el = document.getElementById(f);
                     if (el) el.value = data[f] || '';
@@ -412,6 +478,10 @@
         const draft = {
             latestVersion: latestVersionInput.value.trim(),
             downloadBase: downloadBaseInput.value.trim(),
+            noticeTitle: noticeTitleInput.value.trim(),
+            noticeText: noticeTextInput.value.trim(),
+            fallbackUrl: fallbackUrlInput.value.trim(),
+            fallbackHint: fallbackHintInput.value.trim(),
             moduleMode: getMode(),
             moduleUrl: getMode() === 'url' ? moduleUrlRawInput.value.trim() : ''
         };
@@ -454,6 +524,27 @@
         }
         const downloadBase = downloadBaseRaw.endsWith('/') ? downloadBaseRaw : downloadBaseRaw + '/';
 
+        const noticeTitle = noticeTitleInput.value.trim();
+        const noticeText = noticeTextInput.value.trim();
+        if (noticeTitle.length > 40) {
+            toast('公告标题不能超过 40 字', 'error');
+            noticeTitleInput.focus();
+            return;
+        }
+        if (noticeText.length > 400) {
+            toast('公告内容不能超过 400 字', 'error');
+            noticeTextInput.focus();
+            return;
+        }
+
+        const fallbackUrl = fallbackUrlInput.value.trim();
+        if (fallbackUrl && !/^https?:\/\//i.test(fallbackUrl)) {
+            toast('备用链接必须以 http:// 或 https:// 开头', 'error');
+            fallbackUrlInput.focus();
+            return;
+        }
+        const fallbackHint = fallbackUrl ? fallbackHintInput.value.trim() : '';
+
         let moduleUrlValue = '';
         if (mode === 'url') {
             const u = moduleUrlRawInput.value.trim();
@@ -473,6 +564,10 @@
         const payload = {
             latestVersion: latestVersion,
             downloadBase: downloadBase,
+            noticeTitle: noticeTitle,
+            noticeText: noticeText,
+            fallbackUrl: fallbackUrl,
+            fallbackHint: fallbackHint,
             moduleMode: mode,
             moduleUrl: moduleUrlValue
         };

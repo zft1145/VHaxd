@@ -2,6 +2,8 @@
 
 const API_BASE = 'https://vhaxt.zft1145.top';
 const DEFAULT_DOWNLOAD_BASE = 'https://plum.now61.cn/f/L6MUy/';
+const DEFAULT_FALLBACK_URL = 'https://www.mediafire.com/folder/fd88l4mczq3y1/Release';
+const DEFAULT_FALLBACK_HINT = '网盘页面里点击文件，再点下载图标即可获取';
 
 function joinDownloadUrl(base, filename) {
     const b = (typeof base === 'string' && base.trim()) ? base.trim() : DEFAULT_DOWNLOAD_BASE;
@@ -13,6 +15,10 @@ const SITE_CONFIG = {
     moduleMode: 'version',
     moduleUrl: '',
     downloadBase: DEFAULT_DOWNLOAD_BASE,
+    noticeTitle: '',
+    noticeText: '',
+    fallbackUrl: DEFAULT_FALLBACK_URL,
+    fallbackHint: DEFAULT_FALLBACK_HINT,
     lowFrameworkUrl: '',
     lowPatchedUrl: '',
     highFrameworkUrl: '',
@@ -32,6 +38,17 @@ const detectResultEl = document.getElementById('d1');
 const cardLow = document.getElementById('c2');
 const cardHigh = document.getElementById('c3');
 const particleCanvas = document.getElementById('c1');
+
+const noticeBox = document.getElementById('nt1');
+const noticeTitleEl = document.getElementById('nt2');
+const noticeBodyEl = document.getElementById('nt3');
+
+const fallbackOverlay = document.getElementById('f1');
+const fallbackMsgEl = document.getElementById('f3');
+const fallbackHintEl = document.getElementById('f4');
+const fallbackGoEl = document.getElementById('f5');
+const fallbackCloseBtn = document.getElementById('f6');
+const fallbackRetryBtn = document.getElementById('f7');
 
 versionDisplay.textContent = SITE_CONFIG.latestVersion;
 
@@ -54,6 +71,22 @@ function updateModuleCardHref() {
         card.removeAttribute('target');
         card.removeAttribute('rel');
     }
+}
+
+function renderNotice() {
+    const title = (SITE_CONFIG.noticeTitle || '').trim();
+    const text = (SITE_CONFIG.noticeText || '').trim();
+    if (!title && !text) {
+        noticeBox.hidden = true;
+        return;
+    }
+    noticeTitleEl.textContent = title || '公告';
+    noticeBodyEl.textContent = text;
+    noticeBodyEl.hidden = !text;
+    noticeBox.hidden = false;
+    noticeBox.style.animation = 'none';
+    void noticeBox.offsetWidth;
+    noticeBox.style.animation = 'fadeInDown 0.6s ease forwards';
 }
 
 function getDownloadData() {
@@ -107,6 +140,7 @@ function fetchRemoteConfig() {
 
             versionDisplay.textContent = SITE_CONFIG.latestVersion;
             updateModuleCardHref();
+            renderNotice();
         })
         .catch(function (e) {
             console.warn('配置加载失败', e);
@@ -169,7 +203,121 @@ downloadOverlay.addEventListener('click', function (e) {
 });
 
 document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && downloadOverlay.classList.contains('on')) closeDownload();
+    if (e.key !== 'Escape') return;
+    if (fallbackOverlay.classList.contains('on')) { closeFallback(); return; }
+    if (downloadOverlay.classList.contains('on')) closeDownload();
+});
+
+// ========== 模块直链失败 → 提示备用链接 ==========
+const FALLBACK_TEXT = {
+    not_found: '模块直链当前返回 404，文件可能已被移除或改名。',
+    gone: '模块直链已失效（410）。',
+    network_error: '连接下载服务器失败，可能是网络或服务器异常。',
+    no_url: '还没有配置模块下载地址。',
+    method_not_allowed: '下载服务器拒绝访问该直链。',
+    forbidden: '下载服务器拒绝访问该直链（403）。'
+};
+
+function fallbackMessageFor(reason, status) {
+    if (FALLBACK_TEXT[reason]) return FALLBACK_TEXT[reason];
+    if (status) return '模块直链当前无法访问（HTTP ' + status + '）。';
+    return '模块直链当前无法访问。';
+}
+
+function getFallbackUrl() {
+    const u = (SITE_CONFIG.fallbackUrl || '').trim();
+    return u || DEFAULT_FALLBACK_URL;
+}
+
+function getFallbackHint() {
+    const h = (SITE_CONFIG.fallbackHint || '').trim();
+    return h;
+}
+
+function openFallback(reason, status) {
+    const url = getFallbackUrl();
+    fallbackMsgEl.textContent = fallbackMessageFor(reason, status);
+    const hint = getFallbackHint();
+    if (hint) {
+        fallbackHintEl.textContent = hint;
+        fallbackHintEl.hidden = false;
+    } else {
+        fallbackHintEl.hidden = true;
+        fallbackHintEl.textContent = '';
+    }
+    if (url) {
+        fallbackGoEl.href = url;
+        fallbackGoEl.hidden = false;
+    } else {
+        fallbackGoEl.removeAttribute('href');
+        fallbackGoEl.hidden = true;
+    }
+    fallbackOverlay.classList.add('on');
+}
+
+function closeFallback() {
+    fallbackOverlay.classList.remove('on');
+}
+
+fallbackCloseBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    closeFallback();
+});
+
+fallbackOverlay.addEventListener('click', function (e) {
+    if (e.target === fallbackOverlay) closeFallback();
+});
+
+// 检测模块直链是否可下载；网络异常时按「未知」处理，不拦用户
+let moduleStatusPromise = null;
+
+function fetchModuleStatus() {
+    if (moduleStatusPromise) return moduleStatusPromise;
+    moduleStatusPromise = fetch(API_BASE + '/api/module/status', { cache: 'no-store' })
+        .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(function (data) {
+            if (data && typeof data.fallbackUrl === 'string' && data.fallbackUrl) {
+                SITE_CONFIG.fallbackUrl = data.fallbackUrl;
+            }
+            if (data && typeof data.fallbackHint === 'string') {
+                SITE_CONFIG.fallbackHint = data.fallbackHint;
+            }
+            return data;
+        })
+        .catch(function () {
+            moduleStatusPromise = null;
+            return null;
+        });
+    return moduleStatusPromise;
+}
+
+function goWithFallbackOrBlock(reason, status) {
+    openFallback(reason, status);
+}
+
+fallbackRetryBtn.addEventListener('click', function () {
+    const btn = fallbackRetryBtn;
+    btn.disabled = true;
+    btn.textContent = '检测中...';
+    moduleStatusPromise = null;
+    fetchModuleStatus().then(function (data) {
+        btn.disabled = false;
+        btn.textContent = '重试直链';
+        if (!data) {
+            fallbackMsgEl.textContent = '检测服务没有响应，请稍后再试或直接用备用链接。';
+            return;
+        }
+        if (data.ok) {
+            closeFallback();
+            const url = data.url || getModuleUrl();
+            if (url) window.location.href = url;
+        } else {
+            fallbackMsgEl.textContent = fallbackMessageFor(data.reason, data.status);
+        }
+    });
 });
 
 function updateGlowPosition(x, y) {
@@ -327,16 +475,31 @@ oneLevelCards.forEach(function (card) {
         });
 
         card.addEventListener('click', function (e) {
-            if (downloadOverlay.classList.contains('on')) {
+            if (downloadOverlay.classList.contains('on') || fallbackOverlay.classList.contains('on')) {
                 e.preventDefault();
                 return;
             }
-            const href = card.getAttribute('href');
-            if (!href || href === '#' || href.indexOf('http') !== 0) {
-                e.preventDefault();
-                const url = getModuleUrl();
-                if (url) window.location.href = url;
+            e.preventDefault();
+            e.stopPropagation();
+
+            const target = getModuleUrl();
+            if (!target) {
+                openFallback('no_url', 0);
+                return;
             }
+
+            fetchModuleStatus().then(function (data) {
+                if (!data) {
+                    // 检测本身失败：不拦用户，直接走直链
+                    window.location.href = target;
+                    return;
+                }
+                if (data.ok) {
+                    window.location.href = data.url || target;
+                } else {
+                    openFallback(data.reason, data.status);
+                }
+            });
         });
         return;
     }

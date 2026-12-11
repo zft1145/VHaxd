@@ -14,7 +14,13 @@ const DEFAULT_CONFIG = {
     highFrameworkUrl: 'LSPatch_1.2.apk', 
     highPatchedUrl: '我的世界3.9.5.精简修补.LSPatch0.8.apk',
     backupFrameworkUrl: '原子_1.8.apk',
-    backupPatchedUrl: '我的世界3.9.5.精简修补.原子1.8.apk'
+    backupPatchedUrl: '我的世界3.9.5.精简修补.原子1.8.apk',
+    // 公告（留空则不显示）
+    noticeTitle: '',
+    noticeText: '',
+    // 模块下载失败时显示的备用链接
+    fallbackUrl: 'https://www.mediafire.com/folder/fd88l4mczq3y1/Release',
+    fallbackHint: '网盘页面里点击文件，再点下载图标即可获取'
 };
 
 const CONFIG_KEY = 'site-config';
@@ -30,6 +36,9 @@ const REQUIRED_FIELDS = URL_FIELDS.concat(['latestVersion', 'moduleMode', 'modul
 const MAX_BODY_SIZE = 10 * 1024;
 const MAX_URL_LENGTH = 2048;
 const MAX_VERSION_LENGTH = 50;
+const MAX_NOTICE_TITLE_LENGTH = 40;
+const MAX_NOTICE_TEXT_LENGTH = 400;
+const MAX_FALLBACK_HINT_LENGTH = 200;
 const MIN_ADMIN_KEY_LENGTH = 12;
 
 const RL_WINDOW_SEC = 60;
@@ -250,6 +259,59 @@ async function isBanned(env, fp, ip) {
     }
 }
 
+// ============ 模块链接 / 可用性探测 ============
+function buildModuleUrl(config) {
+    if (config.moduleMode === 'url') {
+        return (config.moduleUrl || '').trim();
+    }
+    const ver = (config.latestVersion || '').replace(/^V/i, '');
+    if (!ver) return '';
+    const base = (typeof config.downloadBase === 'string' && config.downloadBase)
+        ? config.downloadBase
+        : DEFAULT_CONFIG.downloadBase;
+    return base.replace(/\/+$/, '') + '/VHax_' + ver + '.apk';
+}
+
+// HEAD 优先，不支持时退回 GET Range 少量读取；404/410 视为文件不存在
+async function probeUrl(target) {
+    const headers = {
+        'User-Agent': 'Mozilla/5.0 (compatible; VHaxSiteStatus/1.0)',
+        'Cache-Control': 'no-cache'
+    };
+    const attempts = [
+        { method: 'HEAD', headers: headers },
+        { method: 'GET', headers: Object.assign({ Range: 'bytes=0-0' }, headers) }
+    ];
+    let lastStatus = 0;
+    let lastReason = 'network_error';
+    for (const attempt of attempts) {
+        try {
+            const res = await fetch(target, {
+                method: attempt.method,
+                headers: attempt.headers,
+                redirect: 'follow'
+            });
+            lastStatus = res.status;
+            if (res.body && typeof res.body.cancel === 'function') {
+                try { await res.body.cancel(); } catch (e) {}
+            }
+            if (res.status >= 200 && res.status < 400) {
+                return { ok: true, status: res.status, reason: 'ok' };
+            }
+            // 405/403 = 该服务器不接受这种探测方式，换下一种再试
+            if (res.status === 405 || res.status === 403 || res.status === 501) {
+                lastReason = res.status === 403 ? 'forbidden' : 'method_not_allowed';
+                continue;
+            }
+            lastReason = res.status === 404 ? 'not_found' : (res.status === 410 ? 'gone' : 'http_' + res.status);
+            return { ok: false, status: res.status, reason: lastReason };
+        } catch (e) {
+            lastReason = 'network_error';
+        }
+    }
+    return { ok: false, status: lastStatus, reason: lastReason };
+}
+
 // ============ 密钥 ============
 function safeEqual(a, b) {
     if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -305,6 +367,69 @@ export default {
                 if (!isRefererAllowed(referer)) {
                     return jsonResponse({ error: 'Invalid referer' }, 403, corsHeaders);
                 }
+            }
+
+            // ===== 模块直链可用性检测（供下载站判断是否需要提示备用链接）=====
+            if (path === '/api/module/status') {
+                if (method !== 'GET' && method !== 'HEAD') {
+                    return jsonResponse({ error: 'Method not allowed' }, 405, corsHeaders);
+                }
+                const rl = await checkRateLimit(env, fp, 'module-status', 30, 60);
+                if (!rl.allowed) return jsonResponse({ error: 'Too Many Requests' }, 429, corsHeaders);
+
+                let config = Object.assign({}, DEFAULT_CONFIG);
+                try {
+                    const stored = await env.CONFIG_KV.get(CONFIG_KEY, 'json');
+                    if (stored) config = Object.assign({}, DEFAULT_CONFIG, stored);
+                } catch (e) {}
+
+                const moduleUrl = buildModuleUrl(config);
+                const fallbackUrl = typeof config.fallbackUrl === 'string' ? config.fallbackUrl : DEFAULT_CONFIG.fallbackUrl;
+                const fallbackHint = typeof config.fallbackHint === 'string' ? config.fallbackHint : DEFAULT_CONFIG.fallbackHint;
+
+                if (!moduleUrl) {
+                    return jsonResponse({
+                        ok: false,
+                        status: 0,
+                        reason: 'no_url',
+                        url: '',
+                        fallbackUrl: fallbackUrl,
+                        fallbackHint: fallbackHint
+                    }, 200, corsHeaders);
+                }
+
+                // 已检测过的结果缓存 60 秒，避免每次点卡片都打一次下载站
+                const cacheKey = 'ms:' + moduleUrl;
+                let cached = null;
+                try {
+                    const raw = await env.CONFIG_KV.get(cacheKey);
+                    if (raw) cached = JSON.parse(raw);
+                } catch (e) {}
+                if (cached && typeof cached.ok === 'boolean' && typeof cached.at === 'number'
+                    && Date.now() - cached.at < 60 * 1000) {
+                    return jsonResponse(Object.assign({}, cached, {
+                        url: moduleUrl,
+                        fallbackUrl: fallbackUrl,
+                        fallbackHint: fallbackHint,
+                        cached: true
+                    }), 200, corsHeaders);
+                }
+
+                const probe = await probeUrl(moduleUrl);
+                const result = { ok: probe.ok, status: probe.status, reason: probe.reason, at: Date.now() };
+                try {
+                    await env.CONFIG_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 120 });
+                } catch (e) {}
+
+                return jsonResponse({
+                    ok: result.ok,
+                    status: result.status,
+                    reason: result.reason,
+                    url: moduleUrl,
+                    fallbackUrl: fallbackUrl,
+                    fallbackHint: fallbackHint,
+                    cached: false
+                }, 200, corsHeaders);
             }
 
             // ===== 诊断 =====
@@ -451,6 +576,30 @@ export default {
                         cleanConfig.moduleUrl = '';
                     }
 
+                    // ✅ 公告与备用链接（可选字段）
+                    cleanConfig.noticeTitle = (typeof newConfig.noticeTitle === 'string' ? newConfig.noticeTitle : '').trim();
+                    cleanConfig.noticeText = (typeof newConfig.noticeText === 'string' ? newConfig.noticeText : '').trim();
+                    cleanConfig.fallbackUrl = (typeof newConfig.fallbackUrl === 'string' ? newConfig.fallbackUrl : '').trim();
+                    cleanConfig.fallbackHint = (typeof newConfig.fallbackHint === 'string' ? newConfig.fallbackHint : '').trim();
+
+                    if (cleanConfig.noticeTitle.length > MAX_NOTICE_TITLE_LENGTH) {
+                        return jsonResponse({ error: 'noticeTitle too long (max ' + MAX_NOTICE_TITLE_LENGTH + ')' }, 400, corsHeaders);
+                    }
+                    if (cleanConfig.noticeText.length > MAX_NOTICE_TEXT_LENGTH) {
+                        return jsonResponse({ error: 'noticeText too long (max ' + MAX_NOTICE_TEXT_LENGTH + ')' }, 400, corsHeaders);
+                    }
+                    if (cleanConfig.fallbackHint.length > MAX_FALLBACK_HINT_LENGTH) {
+                        return jsonResponse({ error: 'fallbackHint too long (max ' + MAX_FALLBACK_HINT_LENGTH + ')' }, 400, corsHeaders);
+                    }
+                    if (cleanConfig.fallbackUrl) {
+                        if (!/^https?:\/\//i.test(cleanConfig.fallbackUrl) || cleanConfig.fallbackUrl.length > MAX_URL_LENGTH) {
+                            return jsonResponse({ error: 'fallbackUrl must be a valid http(s) URL' }, 400, corsHeaders);
+                        }
+                    }
+                    if (!cleanConfig.fallbackUrl) {
+                        cleanConfig.fallbackHint = '';
+                    }
+
                     try { await env.CONFIG_KV.put(CONFIG_KEY, JSON.stringify(cleanConfig)); }
                     catch (e) { return jsonResponse({ error: 'Failed to save' }, 500, corsHeaders); }
 
@@ -584,16 +733,7 @@ export default {
                     if (stored) config = Object.assign({}, DEFAULT_CONFIG, stored);
                 } catch (e) {}
 
-                let targetUrl = '';
-                if (config.moduleMode === 'url') {
-                    targetUrl = config.moduleUrl;
-                } else {
-                    const ver = (config.latestVersion || '').replace(/^V/i, '');
-                    const base = (typeof config.downloadBase === 'string' && config.downloadBase)
-                        ? config.downloadBase
-                        : DEFAULT_CONFIG.downloadBase;
-                    targetUrl = base.replace(/\/+$/, '') + '/VHax_' + ver + '.apk';
-                }
+                let targetUrl = buildModuleUrl(config);
 
                 if (!targetUrl) {
                     return jsonResponse({ error: 'Module URL not configured' }, 404, corsHeaders);
